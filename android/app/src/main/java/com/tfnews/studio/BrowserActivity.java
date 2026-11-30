@@ -24,6 +24,9 @@ import android.widget.TextView;
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.io.ByteArrayOutputStream;
+import org.json.JSONArray;
+import org.json.JSONObject;
+import android.webkit.JavascriptInterface;
 
 /** In-app newspaper browser with an on/off ad blocker and a "take this news" button. */
 public class BrowserActivity extends Activity {
@@ -47,7 +50,8 @@ public class BrowserActivity extends Activity {
     private TextView titleView;
     private Button adButton;
     private ProgressBar bar;
-    private String pickScript = "";
+    private String barScript = "";
+    private JSONArray basket = new JSONArray();
 
     private int dp(int v) {
         return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics());
@@ -68,15 +72,21 @@ public class BrowserActivity extends Activity {
         adblock = getIntent().getBooleanExtra("adblock", true);
         String url = getIntent().getStringExtra("url");
         try {
-            InputStream in = getResources().openRawResource(R.raw.pick);
+            InputStream in = getResources().openRawResource(R.raw.bar);
             ByteArrayOutputStream bo = new ByteArrayOutputStream();
             byte[] buf = new byte[8192];
             int n;
             while ((n = in.read(buf)) > 0) bo.write(buf, 0, n);
             in.close();
-            pickScript = bo.toString("UTF-8");
+            barScript = bo.toString("UTF-8");
         } catch (Exception e) {
-            pickScript = "JSON.stringify({url:location.href,title:document.title})";
+            barScript = "";
+        }
+        try {
+            String b = getIntent().getStringExtra("basket");
+            if (b != null && b.length() > 1) basket = new JSONArray(b);
+        } catch (Exception e) {
+            basket = new JSONArray();
         }
 
         LinearLayout root = new LinearLayout(this);
@@ -94,7 +104,7 @@ public class BrowserActivity extends Activity {
         close.setTextSize(20);
         close.setBackgroundColor(Color.TRANSPARENT);
         close.setTextColor(Color.parseColor("#17171A"));
-        close.setOnClickListener(v -> finish());
+        close.setOnClickListener(v -> finishWith(false));
         top.addView(close, new LinearLayout.LayoutParams(dp(52), dp(52)));
 
         titleView = new TextView(this);
@@ -124,26 +134,6 @@ public class BrowserActivity extends Activity {
         wv = new WebView(this);
         frame.addView(wv, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        Button pick = new Button(this);
-        pick.setText("＋  এই খবর নিন");
-        pick.setAllCaps(false);
-        pick.setTextSize(17);
-        pick.setTextColor(Color.WHITE);
-        GradientDrawable g = new GradientDrawable();
-        g.setColor(Color.parseColor("#E5391B"));
-        g.setCornerRadius(dp(28));
-        pick.setBackground(g);
-        pick.setElevation(dp(6));
-        pick.setPadding(dp(28), 0, dp(28), 0);
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(56), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-        lp.bottomMargin = dp(24);
-        pick.setOnClickListener(v -> wv.evaluateJavascript(pickScript, value -> {
-            Intent r = new Intent();
-            r.putExtra("page", value);
-            setResult(RESULT_OK, r);
-            finish();
-        }));
-        frame.addView(pick, lp);
         root.addView(frame, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         setContentView(root);
 
@@ -153,6 +143,7 @@ public class BrowserActivity extends Activity {
         s.setLoadWithOverviewMode(true);
         s.setUseWideViewPort(true);
         s.setMediaPlaybackRequiresUserGesture(true);
+        wv.addJavascriptInterface(new Bar(), "TFBar");
 
         wv.setWebChromeClient(new android.webkit.WebChromeClient() {
             @Override
@@ -182,6 +173,7 @@ public class BrowserActivity extends Activity {
             @Override
             public void onPageFinished(WebView view, String u) {
                 titleView.setText(view.getTitle() != null ? view.getTitle() : u);
+                if (barScript.length() > 0) view.evaluateJavascript(barScript, null);
                 if (adblock) {
                     view.evaluateJavascript("(function(){var s=document.createElement('style');s.textContent='" + AD_CSS
                             + "{display:none!important;height:0!important;min-height:0!important}';(document.head||document.documentElement).appendChild(s);})()", null);
@@ -190,6 +182,118 @@ public class BrowserActivity extends Activity {
         });
         if (url == null) url = "https://news.google.com/?hl=bn&gl=BD&ceid=BD:bn";
         wv.loadUrl(url);
+    }
+
+    private void finishWith(boolean make) {
+        Intent r = new Intent();
+        r.putExtra("basket", basket.toString());
+        r.putExtra("make", make);
+        setResult(RESULT_OK, r);
+        finish();
+    }
+
+    private static String keyOf(String u) {
+        try {
+            java.net.URL x = new java.net.URL(u);
+            String h = x.getHost().toLowerCase().replaceFirst("^www\\d?\\.", "");
+            String p = x.getPath().replaceAll("/+$", "").toLowerCase();
+            return h + p;
+        } catch (Exception e) {
+            return String.valueOf(u);
+        }
+    }
+
+    private int find(String link) {
+        String k = keyOf(link);
+        for (int i = 0; i < basket.length(); i++) {
+            JSONObject o = basket.optJSONObject(i);
+            if (o != null && keyOf(o.optString("link")).equals(k)) return i;
+        }
+        return -1;
+    }
+
+    private void tell(String link, String msg) {
+        try {
+            int i = find(link);
+            JSONObject st = new JSONObject();
+            st.put("n", basket.length());
+            st.put("has", i >= 0);
+            JSONArray sel = i >= 0 ? basket.getJSONObject(i).optJSONArray("sel") : null;
+            st.put("sel", sel == null ? new JSONArray() : sel);
+            if (msg != null) st.put("msg", msg);
+            wv.evaluateJavascript("window.__tfpp&&window.__tfpp.set(" + st + ")", null);
+        } catch (Exception ignored) {
+        }
+    }
+
+    private JSONObject itemFrom(JSONObject p) throws Exception {
+        JSONObject it = new JSONObject();
+        it.put("title", p.optString("title"));
+        it.put("link", p.optString("link"));
+        it.put("img", p.optString("img"));
+        JSONArray imgs = p.optJSONArray("imgs");
+        it.put("imgs", imgs == null ? new JSONArray() : imgs);
+        it.put("sel", new JSONArray());
+        it.put("text", p.optString("text"));
+        it.put("desc", p.optString("desc"));
+        it.put("srcName", "");
+        return it;
+    }
+
+    private void handle(String json) {
+        try {
+            JSONObject o = new JSONObject(json);
+            String type = o.optString("type");
+            JSONObject p = o.optJSONObject("page");
+            String link = p == null ? "" : p.optString("link");
+            if ("make".equals(type)) {
+                finishWith(true);
+                return;
+            }
+            if ("hello".equals(type)) {
+                tell(link, null);
+                return;
+            }
+            if ("add".equals(type)) {
+                if (find(link) >= 0) {
+                    tell(link, "আগেই যোগ করা আছে");
+                } else if (basket.length() >= 30) {
+                    tell(link, "সর্বোচ্চ ৩০টি খবর রাখা যায়");
+                } else {
+                    basket.put(itemFrom(p));
+                    tell(link, "✔ খবর যোগ হয়েছে (" + basket.length() + ")");
+                }
+                return;
+            }
+            if ("remove".equals(type)) {
+                int i = find(link);
+                if (i >= 0) basket.remove(i);
+                tell(link, "খবর সরানো হয়েছে");
+                return;
+            }
+            if ("setsel".equals(type)) {
+                int i = find(link);
+                if (i < 0 && p != null && basket.length() < 30) {
+                    basket.put(itemFrom(p));
+                    i = find(link);
+                }
+                if (i >= 0) {
+                    JSONObject it = basket.getJSONObject(i);
+                    JSONArray sel = o.optJSONArray("sel");
+                    it.put("sel", sel == null ? new JSONArray() : sel);
+                    if (p != null && p.optJSONArray("imgs") != null) it.put("imgs", p.optJSONArray("imgs"));
+                }
+                tell(link, "✔ ছবি ঠিক হয়েছে");
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    private class Bar {
+        @JavascriptInterface
+        public void post(final String json) {
+            runOnUiThread(() -> handle(json));
+        }
     }
 
     private void styleAdButton() {
@@ -205,7 +309,7 @@ public class BrowserActivity extends Activity {
     @Override
     public void onBackPressed() {
         if (wv != null && wv.canGoBack()) wv.goBack();
-        else finish();
+        else finishWith(false);
     }
 
     @Override
