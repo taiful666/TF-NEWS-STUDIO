@@ -5549,7 +5549,7 @@ const st=D.createElement('style');st.textContent=`
 .tsMenu .g button{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:4px;height:74px;border:1.5px solid var(--bd);background:var(--surf);border-radius:14px;font:inherit;color:var(--tx);padding:6px 2px}
 .tsMenu .g button.on{border-color:var(--ac);background:var(--acs);color:var(--ac)}
 .tsMenu .g .rs{border:2px solid currentColor;border-radius:3px;margin:auto 0 0;opacity:.8}
-.tsMenu .g b{font-size:13.5px}.tsMenu .g small{font-size:10.5px;color:var(--t2)}
+.tsMenu .g.tsLenG{grid-template-columns:repeat(3,minmax(0,1fr))}.tsMenu .g.tsLenG button{height:58px;justify-content:center}.tsMenu .g b{font-size:13.5px}.tsMenu .g small{font-size:10.5px;color:var(--t2)}
 .tsRatioBtn{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;border:1.5px solid var(--bd);border-radius:22px;background:var(--surf);font:inherit;font-size:15px;font-weight:600;color:var(--tx)}
 .tsRatioBtn .rs{border:2px solid currentColor;border-radius:3px;opacity:.8}.tsRatioBtn small{color:var(--t2);font-weight:500;font-size:13px}.tsRatioBtn i{font-style:normal;color:var(--t2)}
 .tsHomeR{display:flex;align-items:center;justify-content:space-between;margin:4px 2px 18px}
@@ -5612,7 +5612,7 @@ function ratioMenu(){const old=$('#tsMenu');if(old){old.remove();return;}
   m.addEventListener('click',e=>{const b=e.target.closest('[data-r]');if(b){setR(b.dataset.r);toast('মাপ: '+bn(b.dataset.r)+(RN[b.dataset.r]?' · '+RN[b.dataset.r]:''));}m.remove();});
   D.body.appendChild(m);}
 function paintR(){const r=curR();$$('.tsRLab').forEach(e=>e.textContent=bn(r));
-  $$('.tsRatioBtn').forEach(b=>{b.innerHTML=shape(r,20)+`<span>${bn(r)}</span><small>${RN[r]||''}</small><i>▾</i>`;});
+  $$('.tsRatioBtn:not(#tsLenBtn)').forEach(b=>{b.innerHTML=shape(r,20)+`<span>${bn(r)}</span><small>${RN[r]||''}</small><i>▾</i>`;});
   const ex=$('#exAspect');if(ex&&!ex.textContent.trim())ex.textContent=bn(r)+' '+(RN[r]||'');}
 D.addEventListener('change',e=>{if(e.target&&e.target.id==='aspect')setTimeout(paintR,0);});
 function homeRatio(){const old=$('.m13ratio');if(!old||$('#tsHomeR'))return;
@@ -5721,9 +5721,24 @@ function basket(){const bk=$('#nwBasket');if(!bk||$('#tsBR'))return;const use=$(
 /* ---------- 8) export: "বদলান" next to size opens the size menu ---------- */
 function exportR(){const a=$('#exAspect');const l=a&&a.closest('.row')&&a.closest('.row').querySelector('a[data-go]');if(l&&!l.dataset.ts){l.dataset.ts=1;l.removeAttribute('data-go');l.addEventListener('click',e=>{e.preventDefault();ratioMenu();});}}
 
-function all(){stepNav();homeRatio();pvBar();pvBottom();vScreen();settingsMove();createTidy();basket();exportR();pvSync();vPaint();paintR();}
+
+/* ---------- 9) length (অটো / ৩০ সে. / ১ মি. …): one small drop-down, like the size ---------- */
+function lenLab(){const s=$('#len');const sg=$('.segc[data-for="len"]');if(!s||!sg)return'';const b=sg.querySelector(`[data-v="${s.value}"]`);return b?b.textContent.trim():s.value;}
+function lenMenu(){const old=$('#tsMenu');if(old){old.remove();return;}const sg=$('.segc[data-for="len"]');if(!sg)return;const cur=($('#len')||{}).value;
+  const m=D.createElement('div');m.className='tsMenu';m.id='tsMenu';
+  m.innerHTML='<div class="mb"><div class="grab"></div><h3>ভিডিও কত লম্বা হবে</h3><div class="g tsLenG">'+[...sg.querySelectorAll('button')].map(b=>`<button type="button" data-v="${b.dataset.v}" class="${b.dataset.v===cur?'on':''}"><b>${b.textContent.trim()}</b><small>${b.dataset.v==='auto'?'খবর যতক্ষণ':'প্রায়'}</small></button>`).join('')+'</div></div>';
+  m.addEventListener('click',e=>{const b=e.target.closest('[data-v]');if(b){if(typeof setSel==='function')setSel('len',b.dataset.v);else{const s=$('#len');s.value=b.dataset.v;s.dispatchEvent(new Event('change'));}paintLen();toast('দৈর্ঘ্য: '+lenLab());}m.remove();});
+  D.body.appendChild(m);}
+function paintLen(){const b=$('#tsLenBtn');if(b)b.innerHTML=`<span>⏱</span><span>${lenLab()}</span><i>▾</i>`;}
+function lenRow(){const sg=$('.segc[data-for="len"]');if(!sg||$('#tsLenR'))return;
+  const h=sg.previousElementSibling&&sg.previousElementSibling.matches('h2.sec')?sg.previousElementSibling:null;
+  const w=D.createElement('div');w.className='tsHomeR';w.id='tsLenR';w.style.margin='16px 2px 4px';w.innerHTML='<b>দৈর্ঘ্য</b>';
+  const b=D.createElement('button');b.type='button';b.className='tsRatioBtn';b.id='tsLenBtn';b.onclick=lenMenu;w.appendChild(b);
+  (h||sg).before(w);if(h)h.classList.add('tsGone');sg.classList.add('tsGone');paintLen();}
+D.addEventListener('change',e=>{if(e.target&&e.target.id==='len')setTimeout(paintLen,0);});
+function all(){lenRow();paintLen();stepNav();homeRatio();pvBar();pvBottom();vScreen();settingsMove();createTidy();basket();exportR();pvSync();vPaint();paintR();}
 all();setTimeout(all,900);setTimeout(all,2500);
-{const _g=go;go=function(id,push){const r=_g.apply(this,arguments);setTimeout(()=>{pvSync();if(id==='voice')vPaint();if(id==='create')createTidy();paintR();},40);return r;};}
+{const _g=go;go=function(id,push){const r=_g.apply(this,arguments);setTimeout(()=>{pvSync();if(id==='voice')vPaint();if(id==='create'){createTidy();paintLen();}paintR();},40);return r;};}
 D.addEventListener('click',e=>{if(e.target.closest('#wrMode,#tfScFold'))setTimeout(()=>{createTidy();pvSync();},80);},true);
 D.addEventListener('change',()=>setTimeout(()=>{vSum();pvSync();},200),true);
 })();
