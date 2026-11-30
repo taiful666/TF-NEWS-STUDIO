@@ -367,6 +367,9 @@ body.tf2 .srow .gear{background:#F4F1EC;border-radius:8px;height:34px;width:36px
       <label>গতি<input id="tickerSpeed" type="range" min="60" max="320"></label>
     </div>
     <label style="display:block;margin-top:8px;font-size:14px">টিকারের লেখা (প্রতি লাইনে একটা খবর)
+    <label class="chk"><input type="checkbox" id="setWm"> ভিডিওতে চ্যানেলের নামের হালকা জলছাপ</label>
+    <label class="chk"><input type="checkbox" id="setPaper"> খবরের লেখা কাগজের মতো পটভূমিতে (লাইন ধরে ধরে)</label>
+    <label class="chk"><input type="checkbox" id="setCta"> মাঝে মাঝে লাইক/কমেন্ট/শেয়ার অ্যানিমেশন</label>
     <textarea id="tickerText" rows="4" placeholder="এখানে কিছু না লিখলে নিজে থেকেই কয়েকটা সাধারণ লেখা চলবে (চ্যানেলের নাম, লাইক-শেয়ার, তারিখ)। AI দিয়ে স্ক্রিপ্ট লেখালে টিকারও নিজে থেকে ভরে যাবে।"></textarea></label>
   </div>
   <div class="card">
@@ -718,8 +721,9 @@ function scPlace(sc){return PL(sc).place||sc.localPlace||'';}
 
 /* ============ photos & logo ============ */
 let GALLERY=[];let logoImg=null;
-function scImg(sc){if(sc.img)return sc.img;const p=+PL(sc).photo;if(p&&GALLERY[p-1])return GALLERY[p-1].img;if(sc.autoPhoto!=null&&GALLERY[sc.autoPhoto])return GALLERY[sc.autoPhoto].img;return null;}
-function scImg2(sc){const p=+PL(sc).photo2;if(p&&GALLERY[p-1])return GALLERY[p-1].img;const c=(typeof galleryFor==='function'&&(settings.newsGroups||[]).length)?galleryFor(sc):GALLERY.map((g,i)=>i);if(c.length>1){const im=scImg(sc);const a=c.findIndex(i=>GALLERY[i].img===im);return GALLERY[c[(a+1)%c.length]].img;}return null;}
+function photoOwn(sc,i){return !((settings.newsGroups||[]).length)||(typeof galleryFor==='function'&&galleryFor(sc).includes(i));}
+function scImg(sc){if(sc.img)return sc.img;const p=+PL(sc).photo;if(p&&GALLERY[p-1]&&photoOwn(sc,p-1))return GALLERY[p-1].img;if(sc.autoPhoto!=null&&GALLERY[sc.autoPhoto])return GALLERY[sc.autoPhoto].img;return null;}
+function scImg2(sc){const p=+PL(sc).photo2;if(p&&GALLERY[p-1]&&photoOwn(sc,p-1))return GALLERY[p-1].img;const c=(typeof galleryFor==='function'&&(settings.newsGroups||[]).length)?galleryFor(sc):GALLERY.map((g,i)=>i);if(c.length>1){const im=scImg(sc);const a=c.findIndex(i=>GALLERY[i].img===im);return GALLERY[c[(a+1)%c.length]].img;}return null;}
 let FRAME=0;
 function drawPhoto(img,x,y,w,h,z=1,panX=0,panY=0){const isV=img&&img.tagName==='VIDEO';if(isV){img._used=FRAME;if(typeof playing!=='undefined'&&playing&&img.paused)img.play().catch(()=>{});}const nw=img?(img.videoWidth||img.naturalWidth):0,nh=img?(img.videoHeight||img.naturalHeight):0;if(!img||!nw||(isV&&img.readyState<2)){rect(x,y,w,h,'#CFC6B2');icon('image',x+w/2,y+h/2,Math.min(w,h)*.3,'#A79F8C',1.5);return;}ctx.save();ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();const ir=nw/nh,fr=w/h;let dw,dh;if(ir>fr){dh=h*z;dw=dh*ir;}else{dw=w*z;dh=dw/ir;}const duo=settings.photoStyle!=='color';if(duo)ctx.filter='grayscale(1) contrast(1.12)';ctx.drawImage(img,x+(w-dw)/2+panX,y+(h-dh)/2+panY,dw,dh);ctx.filter='none';if(duo){ctx.globalCompositeOperation='multiply';rect(x,y,w,h,'#E9DCC0');ctx.globalCompositeOperation='source-over';}ctx.restore();}
 
@@ -1299,13 +1303,30 @@ function chrome16(sc,T,dark){
   let x=78;
   if(settings.logoPos==='left'&&logoImg){x+=logoDraw(78,48,72)+22;}
   if(LIVE){rr(x,58,132,44,4,C.red);if(Math.floor(performance.now()/600)%2)circ(x+24,80,8,'#fff');text('LIVE',x+42,92,30,'#fff');x+=150;}
-  if(sc.chapterNo&&!sc.special&&sc.type!=='chapter'){rr(x,62,58,36,3,settings.style==='news'?C.red:ink);text(toBn(pad(sc.chapterNo)),x+29,89,24,settings.style==='news'?'#fff':(dark?C.night:C.paper),'center');text(shortText(sc.chapterTitle,40),x+72,90,26,ink,'left',600);}
+  if(sc.chapterNo&&!sc.special&&sc.type!=='chapter'){rr(x,62,58,36,3,settings.style==='news'?C.red:ink);text(toBn(pad(sc.chapterNo)),x+29,89,24,settings.style==='news'?'#fff':(dark?C.night:C.paper),'center');{const hb=sc.chapterTitle==='এই মুহূর্তের প্রধান শিরোনাম'&&sc.text;const full=hb?shortText(String(sc.text).replace(/[*#]/g,'').trim(),52):shortText(sc.chapterTitle,44);
+    const lt=Math.max(0,T-(sc.start||0)),chars=[...full],n=Math.min(chars.length,Math.floor(lt*30));const shown=chars.slice(0,n).join('');
+    if(hb){const lw=tw('শিরোনাম',22,700)+20;rr(x+72,66,lw,30,3,'rgba(229,57,27,.18)');text('শিরোনাম',x+82,88,22,C.red,'left',700);text(shown,x+82+lw,90,26,ink,'left',600);if(n<chars.length||Math.floor(lt*2)%2===0)rect(x+86+lw+tw(shown,26,600),68,3,28,C.red);}
+    else{text(shown,x+72,90,26,ink,'left',600);if(n<chars.length)rect(x+76+tw(shown,26,600),68,3,28,C.red);}}}
   let rx=W-84;
   if(settings.logoPos==='right'&&logoImg){rx-=logoDraw(rx,48,72,'right')+20;}
   if(settings.style==='news'&&sc.type!=='breaking'&&sc.type!=='intro'){const ds=LIVE?bnClock():(settings.date||'');if(ds){const w=tw(ds,24,600)+66;rr(rx-w,58,w,42,4,ink);if(Math.floor(T*1.5)%2===0)circ(rx-w+24,79,7,C.red);text(ds,rx-w+42,88,24,dark?C.night:C.paper,'left',600);}}
   if(!settings.ticker){[ink,C.blue,C.red,faint].forEach((c,i)=>rect(80+i*20,H-52,14,14,c));if(settings.brand)mono(settings.brand.toUpperCase(),W-80,H-40,20,faint,'right');}
 }
-function subtitle(s,y=995){if(!s)return;let size=44;while(size>30&&tw(s,size,600)>1560)size-=2;const w=tw(s,size,600),x=(W-w)/2;rr(x-32,y-size-8,w+64,size+34,4,'#141416');rect(x-32,y-size-8,8,size+34,C.red);text(s,W/2+4,y+4,size,'#fff','center',600);}
+function paperSub(s,cx,yC,maxW,size0,maxLines,sc,t){if(!s)return;sc=sc||{};const lt=t!=null?subProg(sc,t):9;
+  let size=size0,lines=wrapLines(s,maxW,size,700);while(lines.length>maxLines&&size>30){size-=3;lines=wrapLines(s,maxW,size,700);}
+  const lh=size*1.38,padX=size*.75,padY=size*.5,bw=Math.min(maxW+padX*2,Math.max(...lines.map(l=>tw(l,size,700)))+padX*2),bh=lines.length*lh+padY*2-size*.38;
+  const v=(sc.seed||0)%3,ease=x=>1-Math.pow(1-Math.max(0,Math.min(1,x)),3),a0=ease(lt/.28);
+  const x0=cx-bw/2,y0=yC-bh/2;ctx.save();ctx.globalAlpha=a0;
+  ctx.shadowColor='rgba(0,0,0,.35)';ctx.shadowBlur=18;ctx.shadowOffsetY=6;rr(x0,y0+(1-a0)*20,bw,bh,v===2?4:10,'#F4EEDF');ctx.shadowBlur=0;ctx.shadowOffsetY=0;ctx.shadowColor='rgba(0,0,0,0)';
+  ctx.globalAlpha=a0*.06;for(let yy=y0+padY+lh*.9;yy<y0+bh-4;yy+=lh)rect(x0+padX*.6,yy+size*.12,bw-padX*1.2,2,'#1B1B1F');ctx.globalAlpha=a0;   // faint paper lines
+  if(v===0)rect(x0,y0+(1-a0)*20,10,bh,C.red);else if(v===1){rect(x0,y0+(1-a0)*20,bw,8,C.red);}else{rect(x0,y0+bh-6+(1-a0)*20,bw*ease(lt/.5),6,C.red);}
+  lines.forEach((l,i)=>{const d=.12+i*.22,p=ease((lt-d)/.32);if(p<=0)return;const ly=y0+padY+size*.92+i*lh+(1-a0)*20;ctx.save();
+    if(v===1){ctx.globalAlpha=a0*p;text(l,cx,ly+(1-p)*16,size,'#16161A','center',700);}
+    else if(v===2){const w=tw(l,size,700);ctx.beginPath();ctx.rect(cx-w/2-4,ly-size,(w+8)*p,size*1.4);ctx.clip();text(l,cx,ly,size,'#16161A','center',700);}
+    else{ctx.globalAlpha=a0*p;text(l,cx+(1-p)*-24,ly,size,'#16161A','center',700);}
+    ctx.restore();});
+  ctx.restore();}
+function subtitle(s,y=995,sc,t){if(!s)return;if(settings.paperSub===false){let size=44;while(size>30&&tw(s,size,600)>1560)size-=2;const w=tw(s,size,600),x=(W-w)/2;rr(x-32,y-size-8,w+64,size+34,4,'#141416');rect(x-32,y-size-8,8,size+34,C.red);text(s,W/2+4,y+4,size,'#fff','center',600);return;}paperSub(s,W/2,y-26,1500,46,2,sc,t);}
 
 /* ============ vertical / square compositor ============ */
 function composeV(sc,T,t){
@@ -1326,7 +1347,7 @@ function composeV(sc,T,t){
   const tkH=MH>1500?78:60;const tkY=MH>1500?MH-250:MH-tkH;
   if(settings.ticker)drawTicker(0,tkY,MW,tkH,LIVE?performance.now()/1000:T);
   const by0=top+sh+20,by1=(settings.ticker?tkY:MH)-20;
-  if(settings.subs&&!sc.isChapter&&!LIVE){const s=subAt(sc,t);if(s){let size=MH>1500?62:48;let lines=wrapLines(s,MW-120,size,600);while(lines.length>3&&size>34){size-=4;lines=wrapLines(s,MW-120,size,600);}const lh=size*1.45;const y0=(by0+by1)/2-(lines.length*lh)/2+size;lines.forEach((l,i)=>{const w=tw(l,size,600);rr(MW/2-w/2-26,y0+i*lh-size-6,w+52,size+30,6,'#141416');text(l,MW/2,y0+i*lh+4,size,'#fff','center',600);});rect(MW/2-tw(lines[0],size,600)/2-26,y0-size-6,8,size+30,C.red);}}
+  if(settings.subs&&!sc.isChapter&&!LIVE){const s=subAt(sc,t);if(s){let size=MH>1500?62:48;let lines=wrapLines(s,MW-120,size,600);while(lines.length>3&&size>34){size-=4;lines=wrapLines(s,MW-120,size,600);}if(settings.paperSub!==false){paperSub(s,MW/2,(by0+by1)/2,MW-150,size,3,sc,t);}else{const lh=size*1.45;const y0=(by0+by1)/2-(lines.length*lh)/2+size;lines.forEach((l,i)=>{const w=tw(l,size,600);rr(MW/2-w/2-26,y0+i*lh-size-6,w+52,size+30,6,'#141416');text(l,MW/2,y0+i*lh+4,size,'#fff','center',600);});rect(MW/2-tw(lines[0],size,600)/2-26,y0-size-6,8,size+30,C.red);}}}
   else if(!sc.isChapter&&LIVE&&by1-by0>80){mono('সর্বশেষ খবর · '+bnClock(),MW/2,(by0+by1)/2,26,C.mid,'center');}
   if(MH>1500&&settings.ticker){const fy=tkY+tkH+70;text(settings.brand?('ফলো করুন: '+settings.brand):'',MW/2,fy,30,C.mid,'center',600);}
   ctx=sctx;
@@ -1443,6 +1464,7 @@ function layout(){let s=0;scenes.forEach(sc=>{if(!sc.manual)sc.dur=autoDur(sc);s
 function mediaTokens(n){return String(n).toLowerCase().split(/[\s_\-.,()]+/).filter(w=>w.length>=2&&!/^\d+$/.test(w)&&!/^(img|image|photo|video|vid|pexels|news|dsc|wa|whatsapp)\d*$/.test(w));}
 function matchMedia(sc,used={}){let best=-1,bs=0;const tx=sc.text.toLowerCase(),br=String(PL(sc).broll||'').toLowerCase();GALLERY.forEach((g,i)=>{if((used[i]||0)>=(GALLERY.length<=2?5:3))return;const tk=g.tokens||(g.tokens=mediaTokens(g.name));let s=0;tk.forEach(w=>{if(tx.includes(w))s+=w.length>=3?2:1;if(br&&br.includes(w))s+=2;});if(g.query&&br&&g.query===br)s+=4;s-=(used[i]||0)*.5;if(s>bs){bs=s;best=i;}});return bs>=2?best:-1;}
 function sceneAt(T){for(let i=scenes.length-1;i>=0;i--)if(T>=scenes[i].start)return i;return 0;}
+function subProg(sc,t){if(!sc||!sc.subs||!sc.subs.length)return 0;const wts=sc.subs.map(s=>s.length+6);const sum=wts.reduce((a,b)=>a+b,0);let acc=0;const f=Math.max(0,Math.min(1,t/sc.dur));for(let i=0;i<sc.subs.length;i++){const a=acc;acc+=wts[i]/sum;if(f<acc||i===sc.subs.length-1)return Math.max(0,Math.min(1,(f-a)/Math.max(1e-6,acc-a)))*(acc-a)*sc.dur;}return 0;}
 function subAt(sc,t){if(!sc.subs.length)return'';const wts=sc.subs.map(s=>s.length+6);const sum=wts.reduce((a,b)=>a+b,0);let acc=0;const f=t/sc.dur;for(let i=0;i<sc.subs.length;i++){acc+=wts[i]/sum;if(f<acc)return sc.subs[i];}return sc.subs[sc.subs.length-1];}
 
 
@@ -1459,6 +1481,7 @@ RULES:
 - Group into 1-4 sections; start each section with a line "# <short Bangla headline>".
 - Keep numbers with units in Bangla digits (e.g. ১২০ জন, ৮০ টাকা, ২৫%) so charts can be drawn. Keep place and country names.
 - Wrap the single most important word of each section in *asterisks*.
+- AUDIENCE ENGAGEMENT (very important: viewers watch but do not comment): in several places (not only the end) add ONE short spoken line that invites the viewer to take part — a direct question about the news ("আপনার এলাকায় কি এমন ঘটেছে? কমেন্টে জানান"), asking their opinion, asking them to like/share/follow "${settings.brand||'আমাদের চ্যানেল'}". Use DIFFERENT wording every time (never repeat the same line), keep it natural and respectful, and say the channel name "${settings.brand||''}" 1-2 times so viewers remember it. These lines are part of the script scenes; they must not change any fact.
 - Also write 4-8 short ticker headlines (each ≤ 60 Bangla characters) from the facts.${settings.webSearch?`
 - WEB SEARCH IS ON: first search the web for the latest, verified information on this topic (prefer reputable Bangladeshi and international news outlets). The raw text may be only a topic or headline — research it. Use only facts you found or that are in the raw text, mention when (date) things happened, and list the sources you used.`:''}
 Reply with ONLY valid JSON:
@@ -1509,7 +1532,28 @@ ICON LIST: ${ICON_NAMES.join(',')}
 SCENES:
 ${sl}`;
 }
-function parseJSONLoose(txt){const a=txt.indexOf('{'),b=txt.lastIndexOf('}');if(a<0||b<0)return null;try{return JSON.parse(txt.slice(a,b+1));}catch(e){try{return JSON.parse(txt.slice(a,b+1).replace(/,\s*([}\]])/g,'$1'));}catch(e2){return null;}}}
+function parseJSONLoose(txt){
+  // Robust: strips ``` fences, finds balanced {...} / [...] blocks (string-aware), tolerates trailing commas and smart quotes.
+  txt=String(txt||'').replace(/```[a-zA-Z]*\s*/g,'').replace(/```/g,'').replace(/^\uFEFF/,'');
+  const tryParse=t=>{try{return JSON.parse(t);}catch(e){}try{return JSON.parse(t.replace(/,\s*([}\]])/g,'$1'));}catch(e){}try{return JSON.parse(t.replace(/[\u201C\u201D]/g,'"').replace(/,\s*([}\]])/g,'$1'));}catch(e){}return undefined;};
+  const whole=tryParse(txt.trim());if(whole&&typeof whole==='object')return whole;
+  let best=null;
+  for(let a=0;a<txt.length;a++){
+    const c=txt[a];if(c!=='{'&&c!=='[')continue;
+    let depth=0,inStr=false,esc=false,end=-1;
+    for(let i=a;i<txt.length;i++){
+      const ch=txt[i];
+      if(inStr){if(esc)esc=false;else if(ch==='\\')esc=true;else if(ch==='"')inStr=false;continue;}
+      if(ch==='"'){inStr=true;continue;}
+      if(ch==='{'||ch==='[')depth++;
+      else if(ch==='}'||ch===']'){depth--;if(depth===0){end=i;break;}}
+    }
+    if(end<0)continue;
+    const v=tryParse(txt.slice(a,end+1));
+    if(v&&typeof v==='object'){if(!best||JSON.stringify(v).length>JSON.stringify(best).length)best=v;a=end;}
+  }
+  return best;
+}
 function applyPlanObj(j){
   const arr=Array.isArray(j)?j:(j.scenes||[]);let n=0;
   arr.forEach(p=>{const i=(+p.i||0)-1;const sc=scenes[i];if(!sc||sc.isChapter)return;delete p.i;sc.plan=p;const o=overrides[sc.raw]=overrides[sc.raw]||{};o.plan=p;delete o.type;n++;});
@@ -1523,8 +1567,16 @@ function applyScriptObj(j){
 }
 function applyAnyText(txt){
   const j=parseJSONLoose(txt);
-  if(j&&j.script){applyScriptObj(j);return'script';}
+  const looksJSON=/^\s*(```[a-zA-Z]*\s*)?[\[{]/.test(String(txt||''))||/"(script|scenes|title|main)"\s*:/.test(String(txt||''));
+  if(j&&!Array.isArray(j)){
+    // accept a few common names for the script text
+    const sc=j.script||j.text||j.news||j.body||j.story||j.content;
+    if(typeof sc==='string'&&sc.trim()){applyScriptObj(Object.assign({},j,{script:sc}));return'script';}
+    if(Array.isArray(sc)&&sc.length&&sc.every(x=>typeof x==='string')){applyScriptObj(Object.assign({},j,{script:sc.join('\n')}));return'script';}
+  }
   if(j&&(j.scenes||Array.isArray(j))){if(!scenes.length)throw new Error('আগে স্ক্রিপ্ট দিয়ে "ভিডিও তৈরি করুন" চাপুন');return'plan:'+applyPlanObj(j);}
+  // NEVER paste raw JSON into the script (it used to end up as scene text).
+  if(j||looksJSON)throw new Error('উত্তরটা JSON ছিল কিন্তু ভেতরে স্ক্রিপ্ট ("script") পাওয়া যায়নি — Gemini-কে আবার বলুন, অথবা পুরো উত্তরটা কপি করেছেন কিনা দেখুন');
   if(/[ঀ-৿]/.test(txt)&&txt.length>30){$('#script').value=txt.trim();build(false);return'script';}
   throw new Error('উত্তরটা বোঝা যায়নি — পুরো উত্তরটা কপি করেছেন কিনা দেখুন');
 }
@@ -1608,7 +1660,7 @@ function renderAt(T){
     ctx.restore();ctx.globalAlpha=1;ctx.setTransform(Q,0,0,Q,0,0);
     if(!sc.isChapter)extraOverlay(sc,t,isSt?shot:'field');
     const wt=cutT!=null&&t>=cutT?t-cutT:(i>0?t:9);if(wt<.22){ctx.save();ctx.globalAlpha=1-wt/.22;rect(0,0,W*(1-eo(wt/.22)),H,C.red);ctx.restore();}
-    if(wide){chrome16(sc,T,isSt?true:tpl.dark);if(settings.ticker)drawTicker(0,H-66,W,66,LIVE?performance.now()/1000:T);if(settings.subs&&!sc.isChapter)subtitle(LIVE?shortText(sc.text,70):subAt(sc,t),settings.ticker?978:995);}
+    if(wide){chrome16(sc,T,isSt?true:tpl.dark);if(settings.ticker)drawTicker(0,H-66,W,66,LIVE?performance.now()/1000:T);if(settings.subs&&!sc.isChapter)subtitle(LIVE?shortText(sc.text,70):subAt(sc,t),settings.ticker?978:995,sc,LIVE?null:t);}
     else{composeV(sc,T,t);return;}
   }
   if(wide){mctx.setTransform(1,0,0,1,0,0);mctx.drawImage(sceneCv,0,0);}else composeV(scenes[0]||{text:'',isChapter:true,chapterTitle:''},T,0);
@@ -1625,7 +1677,7 @@ function tick(ts){
     while(evIdx<EVENTS.length&&EVENTS[evIdx][0]<=T){playSfx(EVENTS[evIdx][1]);evIdx++;}
     if(T>=total){if(LIVE){liveRebuild();T=0;resetEv(-0.01);}else{T=total;pause();if(exporting)exporting.finish();}}dirty=true;}
   if(LIVE)dirty=true;
-  if(dirty){renderAt((T===0&&!playing&&!exporting&&total>3)?1.6:Math.min(T,Math.max(0,total-.001)));dirty=false;GALLERY.forEach(g=>{if(g.kind==='video'&&!g.img.paused&&(g.img._used!==FRAME||!playing))g.img.pause();});
+  if(dirty){renderAt((T===0&&!playing&&!exporting&&total>3&&!(typeof window.tfThumbAtStart==='function'&&window.tfThumbAtStart()))?1.6:Math.min(T,Math.max(0,total-.001)));dirty=false;GALLERY.forEach(g=>{if(g.kind==='video'&&!g.img.paused&&(g.img._used!==FRAME||!playing))g.img.pause();});
     if(!LIVE){$('#tcode').textContent=fmtTime(T)+' / '+fmtTime(total);if(!seeking)$('#seek').value=total?T/total*1000:0;
       const ai=scenes.length?sceneAt(T):-1;if(ai!==lastActive){document.querySelectorAll('.srow').forEach((r,k)=>r.classList.toggle('on',k===ai));lastActive=ai;}
       if(exporting){$('#exBar').style.width=(T/total*100)+'%';$('#exTxt').textContent=fmtTime(T)+' / '+fmtTime(total);}}}
@@ -1835,14 +1887,14 @@ const SAMPLE=`# নমুনা খবর: টানা বৃষ্টিতে
 ভারত ও নেপালেও একই ধরনের বন্যা পরিস্থিতি দেখা দিয়েছে।`;
 (async function init(){
   let s=null;try{s=localStorage.getItem('tfx_script');const st=JSON.parse(localStorage.getItem('tfx_set')||'null');if(st)Object.assign(settings,st);overrides=JSON.parse(localStorage.getItem('tfx_ovr')||'{}');}catch(e){}
-  if(!settings.date)settings.date=bnToday();Q=settings.res==720?2/3:1;
+  if(!settings.date||(!settings.dateManual&&settings.date!==bnToday()))settings.date=bnToday();Q=settings.res==720?2/3:1;
   const fontsReady=document.fonts&&document.fonts.load?Promise.race([Promise.all([document.fonts.load(`700 40px 'TF Bangla'`),document.fonts.load(`600 40px 'TF Bangla'`),document.fonts.load(`500 20px 'JetBrains Mono'`)]),new Promise(r=>setTimeout(r,2500))]).catch(()=>{}):Promise.resolve();
   if(LIVE){await fontsReady;liveStart();return;}
   try{$('#ckey').value=localStorage.getItem('tfx_ckey')||'';$('#gkey').value=localStorage.getItem('tfx_gkey')||'';}catch(e){}
   ['ckey','gkey'].forEach(id=>$('#'+id).addEventListener('change',e=>{try{localStorage.setItem('tfx_'+id,e.target.value.trim());}catch(x){}}));
   $('#script').value=s||SAMPLE;
   bindSetting('brand','brand');bindSetting('subs','subs','check');bindSetting('speed','speed','num',()=>{if(scenes.length){layout();buildEvents();renderList();}});
-  bindSetting('res','res','num',v=>setRes(v));bindSetting('style','style');bindSetting('date','date');bindSetting('photoStyle','photoStyle');
+  bindSetting('res','res','num',v=>setRes(v));bindSetting('style','style');{const a1=$('#setWm'),a2=$('#setCta');if(a1){a1.checked=settings.wm!==false;a1.onchange=()=>{settings.wm=a1.checked;save();dirty=true;};}{const a3=$('#setPaper');if(a3){a3.checked=settings.paperSub!==false;a3.onchange=()=>{settings.paperSub=a3.checked;save();dirty=true;};}}if(a2){a2.checked=settings.cta!==false;a2.onchange=()=>{settings.cta=a2.checked;save();dirty=true;};}}bindSetting('date','date');{const de=$('#date');if(de)de.addEventListener('input',()=>{settings.dateManual=de.value.trim()!==''&&de.value.trim()!==bnToday();if(!de.value.trim()){settings.date=bnToday();de.value=settings.date;}try{save();}catch(e){}});}bindSetting('photoStyle','photoStyle');
   bindSetting('aspect','aspect','text',()=>setCanvas());bindSetting('intro','intro','check',()=>build(true));bindSetting('outro','outro','check',()=>build(true));
   bindSetting('ticker','ticker','check');bindSetting('tickerLabel','tickerLabel');bindSetting('tickerText','tickerText');bindSetting('tickerSpeed','tickerSpeed','num');
   bindSetting('logoPos','logoPos');bindSetting('sfx','sfx','check');bindSetting('sfxVol','sfxVol','num',v=>{if(sfxGain)sfxGain.gain.value=v;});bindSetting('musicVol','musicVol','num',v=>{if(musicGain)musicGain.gain.value=v*(hasAudio?.45:1);});
@@ -2263,7 +2315,7 @@ function saveGallery(){return IDB.set('gallery',GALLERY.map(g=>({name:g.name,blo
 {const _la=loadAssets;loadAssets=async function(){await _la();try{const g=await IDB.get('gallery');if(Array.isArray(g))g.forEach((x,i)=>{if(GALLERY[i]&&GALLERY[i].name===x.name)GALLERY[i].group=x.group||'';});}catch(e){}};}
 if(!Array.isArray(settings.newsGroups))settings.newsGroups=[];
 function galleryFor(sc){const G=settings.newsGroups||[];const all=GALLERY.map((g,i)=>i);if(!G.length)return all;
-  const mine=G[Math.min(Math.max(0,(sc.chIdx||1)-1),G.length-1)];let c=all.filter(i=>GALLERY[i].group===mine);if(!c.length)c=all.filter(i=>G.includes(GALLERY[i].group));if(!c.length)c=all.filter(i=>!GALLERY[i].group);return c.length?c:all;}
+  const mine=G[Math.min(Math.max(0,(sc.chIdx||1)-1),G.length-1)];return all.filter(i=>GALLERY[i].group===mine);} /* STRICT: a news item only ever gets its OWN photos. No photo => no photo (never another news's photo). */
 function groupPhoto(sc){const c=galleryFor(sc);return c.length?GALLERY[c[(sc.seed||0)%c.length]].img:null;}
 // library: show which news a photo belongs to + remove old news photos
 {const _rg=renderGallery;renderGallery=function(){_rg();const box=$('#gallery');if(!box)return;const G=settings.newsGroups||[];
@@ -2315,9 +2367,9 @@ DATA_T.push('pctring','pctbar','bigstat','vs','change','columns');
   const cnt={};scenes.forEach((sc,i)=>{const o=overrides[sc.raw]||{};if(o.type||PL(sc).t)return;const base=sc.baseType||sc.type;const rot=DATA_ROT[base];if(!rot)return;sc.baseType=base;let opts=rot.filter(r=>r!=='compare'&&r!=='vs'&&r!=='change'||sameU(sc.q));if(!opts.length)opts=['bigstat'];const k=cnt[base]=(cnt[base]||0)+1;sc.type=opts[(k-1+(scenes.length%opts.length))%opts.length];});
   _lay3();};}
 // photo focus must use this news's photos only
-{const _mm=matchMedia;matchMedia=function(sc,used){const r=_mm(sc,used);if(r<0)return r;if(!(settings.newsGroups||[]).length)return r;return galleryFor(sc).includes(r)?r:galleryFor(sc)[(sc.seed||0)%galleryFor(sc).length];};}
+{const _mm=matchMedia;matchMedia=function(sc,used){if((settings.newsGroups||[]).length){const g0=galleryFor(sc);if(!g0.length)return -1;}const r=_mm(sc,used);if(r<0)return r;if(!(settings.newsGroups||[]).length)return r;const gf=galleryFor(sc);if(!gf.length)return -1;return gf.includes(r)?r:gf[(sc.seed||0)%gf.length];};}
 // within the photo-focus pass the fallback rotation must also stay inside this news
-{const _lay4=layout;layout=function(){_lay4();if(!GALLERY.length||!(settings.newsGroups||[]).length)return;let ch=false;scenes.forEach(sc=>{if(sc.autoPhoto!=null&&!galleryFor(sc).includes(sc.autoPhoto)){const c=galleryFor(sc);sc.autoPhoto=c[(sc.seed||0)%c.length];ch=true;}});if(ch)assignShots(scenes);};}
+{const _lay4=layout;layout=function(){_lay4();if(!GALLERY.length||!(settings.newsGroups||[]).length)return;let ch=false;scenes.forEach(sc=>{if(sc.autoPhoto!=null&&!galleryFor(sc).includes(sc.autoPhoto)){const c=galleryFor(sc);sc.autoPhoto=c.length?c[(sc.seed||0)%c.length]:null;ch=true;}});if(ch)assignShots(scenes);};}
 
 /* ---------- 8. studio wall behind the reader: 4 looks, always graded ---------- */
 STUDIO.bgphoto=function(sc,t){const m=scImg(sc)||groupPhoto(sc);if(!m)return STUDIO.close(sc,t);const T_=th();const wallB=H*.8;const k=clamp(t/sc.dur);const v=((sc.fxv||0)+(sc.seed||0))%4;const g=sc.fxg||0,fl=!!sc.fxf;
@@ -3315,7 +3367,7 @@ function step(ts){
     if(T>=total){T=total;pause();if(exporting)exporting.finish();}else syncMedia(false);
     dirty=true;}
   if(dirty){
-    renderAt((T===0&&!playing&&!exporting&&total>3)?thS()+1.6:Math.min(T,Math.max(0,total-.001)));dirty=false;
+    renderAt((T===0&&!playing&&!exporting&&total>3&&!(thS()>0))?1.6:Math.min(T,Math.max(0,total-.001)));dirty=false;   /* paused at 0:00 = the first frame of the video = the thumbnail */
     GALLERY.forEach(g=>{if(g.kind==='video'&&!g.img.paused&&(g.img._used!==FRAME||!playing))g.img.pause();});
     $('#tcode').textContent=fmtTime(T)+' / '+fmtTime(total);
     const ai=scenes.length?sceneAt(T):-1;if(ai!==lastActive){D.querySelectorAll('.srow').forEach((r,k)=>r.classList.toggle('on',k===ai));lastActive=ai;}
@@ -3668,17 +3720,37 @@ const TCOL={red:{ac:'#E5391B',hl:'#FFD400',bt:'#fff'},yellow:{ac:'#FFD400',hl:'#
 const clean=s=>String(s||'').replace(/[*#]/g,'').replace(/\s+/g,' ').trim();
 function newsKey(){const ch=scenes.find(s=>s.isChapter&&!s.special&&!isHeadSc(s));const c=scenes.find(s=>!s.special&&!s.isChapter);return clean((ch&&ch.text)||(c&&c.text)||'').slice(0,80);}
 function thBgOk(){return TH_.bg!=='auto'&&THBG&&TH_.bgFor===newsKey();}
-function thData(){const ch=scenes.filter(s=>s.isChapter&&!s.special&&!isHeadSc(s));const content=scenes.filter(s=>!s.special&&!s.isChapter);
-  const ai=(TH_.ai&&TH_.ai.key===newsKey())?TH_.ai:null;
-  const head=clean(TH_.title)||clean(ai&&ai.main)||clean(ch[0]&&ch[0].text)||clean(content[0]&&(content[0].hl||content[0].text))||clean(settings.brand)||'আজকের খবর';
-  const pics=[];const groups=ch.length?ch.map((c,k)=>scenes.filter(s=>!s.special&&!s.isChapter&&(s.chIdx||1)===k+1)):[content];
+function thStories(){const ch=scenes.filter(s=>s.isChapter&&!s.special&&!isHeadSc(s));const content=scenes.filter(s=>!s.special&&!s.isChapter);
+  const groups=ch.length?ch.map((c,k)=>({c,sc:scenes.filter(s=>!s.special&&!s.isChapter&&(s.chIdx||1)===k+1)})):[{c:null,sc:content}];
   const picFor=g=>{for(const s of g){let im=null;try{im=scImg(s)||groupPhoto(s);}catch(e){}if(im&&(im.naturalWidth||im.videoWidth))return im;}return null;};
-  groups.forEach(g=>pics.push(picFor(g)));
-  if(!pics.some(Boolean))GALLERY.forEach(g=>{if(g.kind!=='video'&&pics.length<4&&!pics.includes(g.img))pics.push(g.img);});
-  let hl='';if(!TH_.title){const src=(ai&&ai.hl)||((String((ch[0]&&ch[0].raw)||'').match(/\*([^*]+)\*/)||[])[1]);if(src)hl=clean(src);}
-  const items=ch.slice(1,4).map((c,i)=>clean((ai&&ai.items&&ai.items[i])||shortText(clean(c.text),26)));
+  const allPics=g=>{const out=[];const add=im=>{if(im&&(im.naturalWidth||im.videoWidth)&&!out.includes(im))out.push(im);};g.forEach(s=>{try{add(scImg(s));}catch(e){}});try{if(g[0]&&typeof galleryFor==='function'&&(settings.newsGroups||[]).length)galleryFor(g[0]).forEach(i=>{const x=GALLERY[i];if(x&&x.kind!=='video')add(x.img);});}catch(e){}return out;};
+  return groups.map((g,k)=>{const n=k+1,own=allPics(g.sc),up=THPIC[n]&&THPIC.key===newsKey()?THPIC[n]:null,pi=((TH_.picIdx||{})[n]|0);
+    const pic=up||(own.length?own[pi%own.length]:picFor(g.sc));const tx=(TH_.txt||{})[n];
+    return {n,text:clean((g.c&&g.c.text)||(g.sc[0]&&(g.sc[0].hl||g.sc[0].text))||''),line:tx?clean(tx):'',raw:String((g.c&&g.c.raw)||''),pic,pics:own};});}
+// photos the user gave for single thumbnail stories (kept per news, in the browser database)
+const THPIC={key:''};(async()=>{try{const v=await IDB.get('thPics');if(v&&v.key){THPIC.key=v.key;for(const [n,b] of Object.entries(v.pics||{})){THPIC[n]=await blobImg(b);}try{thDraw();}catch(e){}}}catch(e){}})();
+async function thSetPic(n,blob){const k=newsKey();let v=null;try{v=await IDB.get('thPics');}catch(e){}if(!v||v.key!==k){v={key:k,pics:{}};Object.keys(THPIC).forEach(x=>{if(x!=='key')delete THPIC[x];});}
+  if(blob)v.pics[n]=blob;else delete v.pics[n];await IDB.set('thPics',v);THPIC.key=k;THPIC[n]=blob?await blobImg(blob):null;}
+function thAiLine(ai,n,isMain){if(!ai)return'';
+  if(ai.lines&&ai.lines[n])return clean(ai.lines[n]);
+  const am=+ai.mainIdx||1;                       // old format: "main" belongs to story mainIdx (default 1), items = the other stories in order
+  if(isMain&&n===am)return clean(ai.main||'');
+  if(Array.isArray(ai.items)){const others=[];for(let i=1;i<=20;i++)if(i!==am)others.push(i);const k=others.indexOf(n);if(k>=0&&ai.items[k]){const it=ai.items[k];return clean(typeof it==='object'?(it.t||it.text||''):it);}}
+  return '';}
+function thData(){const st=thStories();
+  const ai=(TH_.ai&&TH_.ai.key===newsKey())?TH_.ai:null;
+  // the big story: chosen by the user, else the one AI picked, else story 1 — its OWN photo always goes with it
+  let mi=+TH_.mainIdx||(ai&&+ai.mainIdx)||1;if(mi<1||mi>st.length)mi=1;const M=st[mi-1]||{n:1,text:'',raw:'',pic:null};
+  let others=st.filter(x=>x.n!==mi);const ord=Array.isArray(TH_.order)?TH_.order:[];if(ord.length)others=others.slice().sort((a,b)=>{const ia=ord.indexOf(a.n),ib=ord.indexOf(b.n);return (ia<0?99+a.n:ia)-(ib<0?99+b.n:ib);});
+  const head=clean(TH_.title)||M.line||thAiLine(ai,mi,true)||M.text||clean(settings.brand)||'আজকের খবর';
+  let hl='';if(!TH_.title){const src=(ai&&ai.hl&&(+ai.mainIdx||1)===mi&&ai.hl)||((M.raw.match(/\*([^*]+)\*/)||[])[1]);if(src)hl=clean(src);}
+  const items=others.slice(0,3).map(x=>x.line||thAiLine(ai,x.n,false)||shortText(x.text,26));
+  const itemPics=others.slice(0,3).map(x=>x.pic);   // index i of items and itemPics is the SAME story
+  let main=M.pic;
+  if(!main&&!(settings.newsGroups||[]).length&&st.length<=1)GALLERY.some(g=>{if(g.kind!=='video'&&g.img){main=g.img;return true;}return false;}); // single manual story only
   const tag=clean(TH_.badge)||clean(ai&&ai.tag)||'ব্রেকিং নিউজ';
-  return{head,hl,tag,count:Math.max(ch.length,1),items,itemPics:pics.slice(1,4),main:pics[0]||pics.find(Boolean)||null};}
+  return{head,hl,tag,count:Math.max(st.length,1),items,itemPics,main,mainIdx:mi,stories:st,order:others.map(x=>x.n)};}
+window.tfThStories=thStories;window.tfThData=thData;window.tfThDraw=(c,w,h)=>drawThumb(c,w,h);window.tfThSet=(k,v)=>{TH_[k]=v;try{save();}catch(e){}try{thDraw();}catch(e){}};
 function cover(c,im,x,y,w,h,zoom=1){const iw=im.naturalWidth||im.videoWidth||im.width,ih=im.naturalHeight||im.videoHeight||im.height;if(!iw||!ih)return;const s=Math.max(w/iw,h/ih)*zoom;const dw=iw*s,dh=ih*s;c.drawImage(im,x+(w-dw)/2,y+(h-dh)/2,dw,dh);}
 function wrapT(c,text,maxW,size,maxLines){c.font=`800 ${size}px ${FONT}`;const words=text.split(' ');const lines=[];let cur='';for(const w of words){const t=cur?cur+' '+w:w;if(c.measureText(t).width>maxW&&cur){lines.push(cur);cur=w;}else cur=t;}if(cur)lines.push(cur);return lines.length<=maxLines?lines:null;}
 function fitHead(c,text,maxW,maxH,big,maxLines){for(let s=big;s>=26;s-=4){const L=wrapT(c,text,maxW,s,maxLines);if(L&&L.length*s*1.2<=maxH)return{L,s};}const L=wrapT(c,text,maxW,26,99)||[text];return{L:L.slice(0,maxLines),s:26};}
@@ -3695,7 +3767,10 @@ function noPhotoBg(c,w,h,u,col){const g=c.createLinearGradient(0,0,w,h);g.addCol
 function drawThumb(c,w,h){
   const d=thData();const col=TCOL[TH_.color]||TCOL.red;const land=w>=h*1.15;const u=Math.min(w,h)/1080;const P=(land?60:50)*u;
   const main=thBgOk()?THBG:d.main;const bulletin=TH_.layout==='single'?false:TH_.layout==='bulletin'?d.items.length>0:d.items.length>0;
-  c.save();c.textBaseline='alphabetic';c.fillStyle='#0B0E1A';c.fillRect(0,0,w,h);
+  c.save();c.textBaseline='alphabetic';
+  /* reset EVERY state a previous scene may have left on the shared video canvas (a leftover textAlign='center' pushed the headline half off-screen to the left in 9:16 export) */
+  c.textAlign='left';c.direction='ltr';c.globalAlpha=1;c.globalCompositeOperation='source-over';c.shadowBlur=0;c.shadowOffsetX=0;c.shadowOffsetY=0;c.shadowColor='rgba(0,0,0,0)';c.lineWidth=1;c.lineJoin='miter';try{c.setLineDash([]);}catch(e){}try{c.filter='none';}catch(e){}
+  c.fillStyle='#0B0E1A';c.fillRect(0,0,w,h);
   if(land){
     const stripH=bulletin?h*.34:0;const topH=h-stripH;
     if(main)bgPhoto(c,main,w*.3,0,w*.7,topH+(bulletin?0:0));else noPhotoBg(c,w,topH,u,col);
@@ -3730,8 +3805,32 @@ function drawThumb(c,w,h){
 function rrC(c,x,y,w,h,r){c.beginPath();c.roundRect?c.roundRect(x,y,w,h,r):c.rect(x,y,w,h);}
 // show it inside the video
 const inThumb=t=>scenes.length&&((thS()>0&&t<thS())||(thE()>0&&t>=total-thE()));
-{const _ra=renderAt;renderAt=function(t){if(inThumb(t)){drawThumb(mctx,cv.width,cv.height);try{duckFrame();}catch(e){}return;}_ra(t);};
+window.tfThumbAtStart=()=>!!(scenes.length&&thS()>0);
+// thumbnail → video: the thumbnail grows, blurs and fades away while the channel intro opens from the centre (first 0.9 s after it)
+const thOff=document.createElement('canvas');let thOffKey='';
+function thOverlay(t){const s0=thS();if(!(s0>0)||t<s0||t>=s0+.9)return;const p=(t-s0)/.9,e=1-Math.pow(1-p,3);const w=cv.width,h=cv.height;
+  const k=w+'x'+h+'|'+newsKey()+'|'+(TH_.mainIdx||0)+'|'+(TH_.title||'');if(thOff.width!==w||thOff.height!==h||thOffKey!==k||p<.05){thOff.width=w;thOff.height=h;drawThumb(thOff.getContext('2d'),w,h);thOffKey=k;}
+  const c=mctx;c.save();c.setTransform(1,0,0,1,0,0);c.globalAlpha=1-e;try{c.filter='blur('+Math.round(e*24*w/1920)+'px)';}catch(x){}
+  const sc=1+e*.18;c.translate(w/2,h/2);c.scale(sc,sc);c.drawImage(thOff,-w/2,-h/2,w,h);c.restore();try{c.filter='none';}catch(x){}
+  // a soft light flash at the moment it "breaks"
+  if(p<.35){c.save();c.setTransform(1,0,0,1,0,0);c.globalAlpha=(.35-p)/.35*.35;const g=c.createRadialGradient(w/2,h/2,0,w/2,h/2,Math.max(w,h)*.6);g.addColorStop(0,'#fff');g.addColorStop(1,'rgba(255,255,255,0)');c.fillStyle=g;c.fillRect(0,0,w,h);c.restore();}}
+{const _ra=renderAt;renderAt=function(t){if(inThumb(t)){drawThumb(mctx,cv.width,cv.height);try{duckFrame();}catch(e){}return;}_ra(t);try{thOverlay(t);}catch(e){}};
   window.__tf.renderAt=t=>renderAt(t);}
+// faint channel-name watermark (anti-copy) + a like / comment / share call-to-action that pops up now and then
+{const CTA=[['👍','লাইক দিন'],['💬','কমেন্টে মত জানান'],['↗','শেয়ার করুন'],['🔔','ফলো করুন']];
+  const wm=(c,w,h)=>{const n=String(settings.brand||'').trim();if(!n||settings.wm===false)return;const u=Math.min(w,h)/1080;c.save();c.translate(w/2,h/2);c.rotate(-0.42);c.font=`800 ${46*u}px ${FONT}`;c.textAlign='center';c.textBaseline='middle';
+    const tw=c.measureText(n).width+520*u;for(let r=-1;r<=1;r++)for(let k=-2;k<=2;k++){const x=k*tw+(r%2?tw/2:0),y=r*520*u;c.fillStyle='rgba(0,0,0,.035)';c.fillText(n,x+2*u,y+2*u);c.fillStyle='rgba(255,255,255,.045)';c.fillText(n,x,y);}c.restore();};
+  const cta=(c,w,h,t)=>{if(settings.cta===false||!scenes.length)return;const per=22,show=4.2,st=8;if(t<st||t>total-3)return;const k=Math.floor((t-st)/per),lt=(t-st)-k*per;if(lt>show)return;
+    const u=Math.min(w,h)/1080,ease=x=>1-Math.pow(1-Math.max(0,Math.min(1,x)),3);
+    const items=[CTA[k%4],CTA[(k+1)%4],CTA[(k+2)%4]];c.save();c.font=`800 ${30*u}px ${FONT}`;c.textBaseline='middle';c.textAlign='left';
+    const pad=20*u,iw=42*u,ph=66*u,gap=14*u,land=w>=h,y0=h*(land?.50:.46);
+    items.forEach((it,i)=>{const li=lt-i*.25,ai=Math.min(ease(li/.4),ease((show-lt)/.45));if(ai<=0)return;const bw=c.measureText(it[1]).width+iw+pad*2;
+      const x=w-24*u-bw+(1-ai)*(bw+40*u),y=y0+i*(ph+gap);const pop=1+.07*Math.sin(Math.max(0,li-.4)*7)*Math.exp(-Math.max(0,li-.4)*2);
+      c.save();c.globalAlpha=ai;c.translate(x+bw/2,y);c.scale(pop,pop);c.fillStyle=i===0?'rgba(229,57,27,.95)':'rgba(10,14,30,.88)';c.beginPath();c.roundRect?c.roundRect(-bw/2,-ph/2,bw,ph,ph/2):c.rect(-bw/2,-ph/2,bw,ph);c.fill();
+      c.strokeStyle='rgba(255,255,255,.35)';c.lineWidth=2*u;c.stroke();c.fillStyle='#fff';c.fillText(it[0],-bw/2+pad,2*u);c.fillText(it[1],-bw/2+pad+iw,2*u);c.restore();});
+    c.restore();};
+  const _r=renderAt;renderAt=function(t){_r(t);if(inThumb(t))return;try{const c=mctx,w=cv.width,h=cv.height;c.save();c.setTransform(1,0,0,1,0,0);wm(c,w,h);cta(c,w,h,t);c.restore();}catch(e){}};
+  window.__tf.renderAt=t=>renderAt(t);window.tfOverlayTest={wm,cta};}
 // card UI
 const thc=D.createElement('div');thc.className='card';thc.id='tfThumb';thc.dataset.tfPlaced=1;
 thc.innerHTML=`<div class="thprev"><canvas id="thCv" width="1280" height="720"></canvas></div>
@@ -3740,6 +3839,7 @@ thc.innerHTML=`<div class="thprev"><canvas id="thCv" width="1280" height="720"><
  <label style="grid-column:1/-1">বড় শিরোনাম (খালি রাখলে প্রথম খবরের শিরোনাম)<input id="thTitle" placeholder="যেমন: অতিরিক্ত ডিআইজি বরখাস্ত"></label>
  <label style="grid-column:1/-1">নিচের ছোট লেখা (খালি রাখলে "+ আরও ...টি খবর")<input id="thSub"></label>
  <label>উপরের লাল লেবেল<input id="thBadge"></label>
+ <label>থাম্বনেইলের বড় খবর<select id="thMain"><option value="0">অটো</option></select></label>
  <label>ধরন<select id="thLayout"><option value="auto">অটো (কয়েকটা খবর হলে বুলেটিন)</option><option value="bulletin">বুলেটিন — মূল খবর বড়, বাকি খবর নিচে</option><option value="single">শুধু একটা খবর</option></select></label>
  <label>রং<select id="thColor"><option value="red">লাল + হলুদ</option><option value="yellow">হলুদ</option><option value="blue">নীল</option><option value="green">সবুজ</option></select></label>
  <label>পেছনের ছবি<select id="thBg"><option value="auto">অটো — খবরের ছবি</option><option value="frame">প্রিভিউর একটা ফ্রেম</option><option value="own">নিজের ছবি</option></select></label>
@@ -3755,6 +3855,22 @@ function thDraw(){if(!thCv||paneEl.thumb.classList.contains('hidden'))return;con
 window.tfThumb=thDraw;
 const bindTh=(id,key,ev='input',chk)=>{const e=$('#'+id);if(chk)e.checked=TH_[key]!==false;else e.value=TH_[key]==null?'':TH_[key];e.addEventListener(ev,()=>{TH_[key]=chk?e.checked:e.value;save();thDraw();if(key==='pos'){relayout(true);}dirty=true;});};
 if(!TH_.layout)TH_.layout='auto';bindTh('thLayout','layout','change');bindTh('thTitle','title');bindTh('thSub','sub');bindTh('thBadge','badge');bindTh('thColor','color','change');bindTh('thBg','bg','change');bindTh('thPos','pos','change');bindTh('thText','text','change',true);
+{const sel=$('#thMain');const fill=()=>{if(!sel)return;let st=[];try{st=thStories();}catch(e){}const cur=String(+TH_.mainIdx||0);sel.innerHTML='<option value="0">অটো</option>'+st.map(x=>'<option value="'+x.n+'">'+toBn(x.n)+'. '+shortText(x.text||'',40).replace(/[<>&]/g,'')+(x.pic?'':' (ছবি নেই)')+'</option>').join('');sel.value=st.some(x=>String(x.n)===cur)?cur:'0';};
+  const box=D.createElement('div');box.id='thItems';box.style.cssText='display:flex;flex-direction:column;gap:6px;margin:6px 0 10px';const place=()=>{if(box.isConnected)return;if(sel&&sel.isConnected){(sel.closest('label')||sel).after(box);return;}const dl=$('#thDl');if(dl){const an=dl.closest('.row')||dl.parentElement||dl;an.before(box);}};place();setTimeout(place,1500);
+  const fileIn=D.createElement('input');fileIn.type='file';fileIn.accept='image/*';fileIn.hidden=true;D.body.appendChild(fileIn);let fileFor=0;
+  fileIn.onchange=async()=>{const f=fileIn.files[0];fileIn.value='';if(!f||!fileFor)return;await thSetPic(fileFor,f);thDraw();dirty=true;items();};
+  const items=()=>{place();let d=null;try{d=thData();}catch(e){}if(!d){box.innerHTML='';return;}const st=d.stories,seq=[d.mainIdx].concat(d.order);
+    box.innerHTML='<div style="font-size:12.5px;opacity:.75">থাম্বনেইলের খবর — লেখা বদলান, ছবি বদলান, ক্রম বদলান (১ম = বড় খবর)</div>'+seq.map((n,i)=>{const x=st[n-1];if(!x)return'';return '<div class="thIt" data-n="'+n+'" style="display:flex;gap:5px;align-items:center"><b style="min-width:22px">'+toBn(i+1)+'</b><input data-a="txt" value="'+String(x.line||'').replace(/"/g,'&quot;')+'" placeholder="'+shortText(x.text,30).replace(/"/g,'&quot;')+'" style="flex:1;min-width:0"><button type="button" data-a="up" title="উপরে">↑</button><button type="button" data-a="dn" title="নিচে">↓</button><button type="button" data-a="pic" title="এই খবরের পরের ছবি">'+(x.pics.length>1?'ছবি '+toBn((((TH_.picIdx||{})[n]|0)%x.pics.length)+1)+'/'+toBn(x.pics.length):'ছবি')+'</button><button type="button" data-a="up2" title="নিজের ছবি দিন">↥</button>'+(THPIC[n]&&THPIC.key===newsKey()?'<button type="button" data-a="clr" title="নিজের ছবি সরান">×</button>':'')+'</div>';}).join('');};
+  box.addEventListener('input',e=>{const r=e.target.closest('.thIt');if(!r||e.target.dataset.a!=='txt')return;TH_.txt=Object.assign({},TH_.txt);const v=e.target.value.trim();if(v)TH_.txt[r.dataset.n]=v;else delete TH_.txt[r.dataset.n];save();thDraw();dirty=true;});
+  box.addEventListener('click',async e=>{const b=e.target.closest('button[data-a]');if(!b)return;const n=+b.closest('.thIt').dataset.n,a=b.dataset.a;const d=thData();const seq=[d.mainIdx].concat(d.order);const i=seq.indexOf(n);
+    if(a==='up'||a==='dn'){const j=a==='up'?i-1:i+1;if(j<0||j>=seq.length)return;[seq[i],seq[j]]=[seq[j],seq[i]];TH_.mainIdx=seq[0];TH_.order=seq.slice(1);TH_.title='';const ti=$('#thTitle');if(ti)ti.value='';if(sel)sel.value=String(seq[0]);}
+    else if(a==='pic'){TH_.picIdx=Object.assign({},TH_.picIdx);TH_.picIdx[n]=((TH_.picIdx[n]|0)+1);if(THPIC[n]&&THPIC.key===newsKey())await thSetPic(n,null);}
+    else if(a==='up2'){fileFor=n;fileIn.click();return;}
+    else if(a==='clr'){await thSetPic(n,null);}
+    save();thDraw();dirty=true;items();});
+  window.tfThItems=items;
+  if(sel){sel.addEventListener('change',()=>setTimeout(items,0));sel.addEventListener('focus',fill);sel.addEventListener('mousedown',fill);sel.addEventListener('change',()=>{TH_.mainIdx=+sel.value||0;TH_.title='';const ti=$('#thTitle');if(ti)ti.value='';save();thDraw();dirty=true;});setTimeout(fill,800);setTimeout(items,900);window.tfThMainFill=fill;}
+  try{const tb=D.querySelector('[data-p=thumb]');if(tb)tb.addEventListener('click',()=>setTimeout(()=>{fill();items();},50));}catch(e){}}
 $('#thBg').addEventListener('change',()=>{if(TH_.bg==='own'&&!THBG)$('#thFile').click();if(TH_.bg==='frame'&&!THBG)grab();});
 async function setBg(blob){if(!blob)return;await IDB.set('thBg',blob);THBG=await blobImg(blob);TH_.bgFor=newsKey();save();thDraw();dirty=true;}
 async function clearBg(){await IDB.set('thBg',null);THBG=null;TH_.bg='auto';TH_.bgFor='';const s=$('#thBg');if(s)s.value='auto';save();thDraw();dirty=true;}
@@ -4030,8 +4146,9 @@ async function aiThumb(){if(!scenes.length){alert('আগে স্ক্রি�
   const prompt=`You write YouTube thumbnail text for the Bangladeshi news channel "${settings.brand||''}" (use only this channel name if a channel is mentioned). Make people want to click, like the best Bangladeshi TV channels do — but stay 100% faithful to the facts (no fake or misleading claims).
 Stories in this video (in order):
 ${groups.map((g,i)=>`${i+1}. ${g[0]} — ${g[1].slice(0,300)}`).join('\n')}
+Each line must describe ONLY its own story (never mix facts of two stories).
 Reply with ONLY JSON:
-{"main":"<the single most clickable story in 2-5 strong Bangla words>","hl":"<1-2 words of main to colour yellow>","tag":"<1-2 word label: ব্রেকিং / বড় খবর / আজকের খবর / চাঞ্চল্যকর>","items":["<2-4 word punchy Bangla line for story 2>","<story 3>","<story 4>"]}`;
+{"mainIdx":<number of the single most clickable story>,"main":"<that story in 2-5 strong Bangla words>","hl":"<1-2 words of main to colour yellow>","tag":"<1-2 word label: ব্রেকিং / বড় খবর / আজকের খবর / চাঞ্চল্যকর>","lines":{"1":"<2-4 word punchy Bangla line for story 1>","2":"<story 2>","3":"<…one entry for every story number>"}}`;
   const b=$('#thAI');b.disabled=true;thSay('AI থাম্বনেইলের লেখা বানাচ্ছে…');
   try{const r=await callAI(prompt);const j=parseJSONLoose(r.txt);if(!j||!j.main)throw new Error('AI ঠিকমতো উত্তর দেয়নি, আবার চেষ্টা করুন');TH_.ai=Object.assign({},j,{key:newsKey()});TH_.title='';$('#thTitle').value='';save();thDraw();dirty=true;thSay('✔ নতুন লেখা বসানো হয়েছে।'+(r.cost?' '+costTxt(r.cost):''),true);}
   catch(e){thSay('✖ '+(e&&e.message||e));}b.disabled=false;}
@@ -4040,7 +4157,7 @@ async function netAuto(){if(!settings.netAuto||!scenes.length)return;  const k=n
 $('#build').addEventListener('click',()=>setTimeout(netAuto,400));window.tfNetAuto=()=>netAuto();
 {const _ad=aiDoAll;aiDoAll=async function(){await _ad.apply(this,arguments);setTimeout(netAuto,300);};$('#aiAll').onclick=()=>aiDoAll();}
 // ---------- new project = clean thumbnail too ----------
-{const _fs3=freshStart;freshStart=async function(){await _fs3.apply(this,arguments);try{await clearBg();}catch(e){}TH_.title='';TH_.sub='';TH_.ai=null;['thTitle','thSub'].forEach(id=>{const e=$('#'+id);if(e)e.value='';});settings.netFor='';save();thDraw();};
+{const _fs3=freshStart;freshStart=async function(){await _fs3.apply(this,arguments);try{await clearBg();}catch(e){}TH_.title='';TH_.sub='';TH_.ai=null;TH_.mainIdx=0;TH_.order=[];TH_.txt={};TH_.picIdx={};settings.dateManual=false;settings.date=bnToday();try{const de=$('#date');if(de)de.value=settings.date;}catch(e){}['thTitle','thSub'].forEach(id=>{const e=$('#'+id);if(e)e.value='';});settings.netFor='';save();thDraw();};
   D.querySelectorAll('.freshStart').forEach(b=>b.onclick=()=>freshStart());}
 showPane((()=>{try{return localStorage.getItem('tfx_pane')||'news';}catch(e){return'news';}})());
 
@@ -4088,7 +4205,7 @@ window.tfSpeakText=tfSpeakText;
   • Numbers stay as Bangla digits with their unit (e.g. ৮৫ জন, ২৫ শতাংশ, ২০২৬ সালে) — the app shows them on screen as charts and itself reads them out in words.
   • Short, clear spoken sentences (max ~20 words) that sound natural for a Bangladeshi TV news reader.
 - Be brief: the reader pays per character. Keep the main news and the key facts only.`);
-  p=p.replace('"ticker":["...","..."]','"ticker":["...","..."],"thumb":{"main":"<2-5 word Bangla thumbnail headline for the most clickable story>","hl":"<1-2 words of main to colour yellow>","tag":"<1-2 word label, e.g. ব্রেকিং / বড় খবর / আজকের খবর>","items":["<2-4 word punchy line for story 2>","<... story 3>","<... story 4>"]}');
+  p=p.replace('"ticker":["...","..."]','"ticker":["...","..."],"thumb":{"mainIdx":<number of the most clickable story, counting the # stories from 1>,"main":"<2-5 word Bangla thumbnail headline for THAT story only>","hl":"<1-2 words of main to colour yellow>","tag":"<1-2 word label, e.g. ব্রেকিং / বড় খবর / আজকের খবর>","lines":{"1":"<2-4 word punchy line for story 1 only>","2":"<story 2 only>","3":"<one entry per story>"}}');
   p=p.replace('- Also write 4-8 short ticker headlines','- Also write THUMBNAIL text like a top Bangladeshi TV channel YouTube thumbnail: "main" = the single most clickable story in 2-5 strong words (emotion, conflict, numbers, names people know); "items" = one 2-4 word line for each other story, in order. Punchy but 100% faithful to the facts — no fake claims, no misleading clickbait.\n- Also write 4-8 short ticker headlines');
   return p;};}
 {const s=document.querySelector('#len option[value="auto"]');if(s)s.textContent='অটো — শুধু মূল খবর (সংক্ষেপে)';}
@@ -4289,6 +4406,7 @@ function rawToScript(raw){
   return out.join('\n\n');}
 window.tfRawToScript=rawToScript;
 /* ---------- the prompt for the Gemini app ---------- */
+window.tfAppPrompt=r=>appPrompt(r);
 function appPrompt(raw){return buildScriptPrompt(raw)+'\n\nIMPORTANT: Reply with ONLY the JSON object above inside a single ```json code block. No explanation before or after it.';}
 /* ---------- status line ---------- */
 function say(s,ok){if(typeof setAI==='function')setAI(s,ok);}
@@ -4297,8 +4415,15 @@ function afterScript(msg){
   say(msg,true);
   if(MOB){if(scenes.length&&typeof go==='function')setTimeout(()=>go('preview'),700);}
   else{const p=D.getElementById('tfPrev');if(p&&scenes.length)setTimeout(()=>p.scrollIntoView({behavior:'smooth',block:'start'}),300);}}
+function tfEngage(script){const b=settings.brand||'আমাদের চ্যানেল';
+  const L=['এই খবর নিয়ে আপনার মতামত কী? কমেন্টে লিখে জানান।','আপনার এলাকায় কি এমন কিছু ঘটেছে? কমেন্টে আমাদের জানান।','খবরটি ভালো লাগলে লাইক দিন, আর পরিচিতদের সাথে শেয়ার করুন।',
+    'এমন আরও খবর পেতে '+b+' ফলো করুন।','এ বিষয়ে আপনি কী মনে করেন — ঠিক হচ্ছে, নাকি ভুল? কমেন্টে বলুন।','আপনি কোন খবরটি নিয়ে আরও জানতে চান? কমেন্টে লিখুন।',
+    'সবার আগে খবর পেতে সাথে থাকুন '+b+'-এর সাথে।','এই ঘটনার পেছনে কী কারণ থাকতে পারে বলে আপনার মনে হয়? কমেন্টে জানান।'];
+  const parts=String(script).split(/\n(?=#\s)/);if(parts.length<1)return script;let k=(Date.now()/86400000|0)%L.length;
+  return parts.map((p,i)=>{if(/^#\s*(আজকের শিরোনাম|শিরোনাম)/.test(p.trim()))return p;const add=(i%2===1||i===parts.length-1)?'\n\n'+L[(k++)%L.length]:'';return p.replace(/\s+$/,'')+add;}).join('\n\n');}
+window.tfEngage=tfEngage;
 function useRaw(){const raw=$('#rawText').value.trim();if(!raw){alert('আগে খবর বা লেখা পেস্ট করুন।');return;}
-  const s=rawToScript(raw);if(!s.trim()){alert('লেখাটা থেকে স্ক্রিপ্ট বানানো গেল না।');return;}
+  const s=tfEngage(rawToScript(raw));if(!s.trim()){alert('লেখাটা থেকে স্ক্রিপ্ট বানানো গেল না।');return;}
   $('#script').value=window.tfEnsureHeads?window.tfEnsureHeads(s):s;$('#script').dispatchEvent(new Event('input'));build(false);try{save();}catch(e){}
   afterScript('✔ খবর হুবহু স্ক্রিপ্টে বসানো হয়েছে — '+toBn(scenes.filter(x=>!x.special).length)+'টা দৃশ্য। কোনো AI খরচ হয়নি।');}
 async function appCopy(){const raw=$('#rawText').value.trim();if(!raw){alert('আগে খবর বা লেখা পেস্ট করুন (বা "খবর" থেকে আনুন)।');return;}
@@ -4313,7 +4438,7 @@ async function appPaste(){const t=await readIn();if(t==null){alert('পেস্
 function appApply(){const v=$('#wrAns').value.trim();if(!v){appCopy();return;}
   if(v.includes('RAW TEXT:')&&v.includes('Reply with ONLY')){alert('বক্সে এখনো নির্দেশনা রয়ে গেছে। বক্স মুছে জেমিনির উত্তর পেস্ট করুন।');return;}
   try{const r=applyAnyText(v);if(r!=='script'&&!String(r).startsWith('plan'))throw new Error('উত্তরটা বোঝা যায়নি');
-    $('#wrAns').value='';wrUI();try{save();}catch(e){}
+    wrUI();try{save();}catch(e){}const wa=$('#wrAns');if(wa){wa.dataset.applied='1';wa.style.borderColor='#16A34A';}
     afterScript('✔ জেমিনির লেখা বসানো হয়েছে — '+toBn(scenes.filter(x=>!x.special).length)+'টা দৃশ্য। কোনো API খরচ হয়নি।');}
   catch(e){say('✖ '+(e.message||e)+'। জেমিনির পুরো উত্তর (```json থেকে শেষ পর্যন্ত) কপি করেছেন কিনা দেখুন।');}}
 /* ---------- free Gemini key helpers ---------- */
@@ -4381,7 +4506,7 @@ function wrUI(){const m=WR.mode;D.querySelectorAll('#wrMode button').forEach(b=>
   $('#wrToGem').classList.toggle('hidden',settings.provider==='gemini'&&!/pro/i.test(settings.gmodel||''));}
 window.tfWrUI=wrUI;
 D.querySelectorAll('#wrMode button').forEach(b=>b.onclick=()=>setMode(b.dataset.m));
-$('#wrCopy').onclick=appCopy;$('#wrPaste').onclick=appPaste;$('#wrClear').onclick=()=>{$('#wrAns').value='';wrUI();};$('#wrAns').addEventListener('input',wrUI);
+$('#wrCopy').onclick=appCopy;$('#wrPaste').onclick=appPaste;$('#wrClear').onclick=()=>{$('#wrAns').value='';wrUI();};$('#wrAns').addEventListener('input',()=>{const wa=$('#wrAns');if(wa.dataset.applied){delete wa.dataset.applied;wa.style.borderColor='';}wrUI();});
 $('#wrFree').onchange=e=>{WR.freeKey=e.target.checked;try{save();}catch(er){}wrUI();};$('#wrToGem').onclick=toGemini;
 if(!MOB){$('#wrApplyW').onclick=appApply;$('#wrRawW').onclick=useRaw;}
 AB.onclick=async function(e){if(WR.mode==='raw')return useRaw();if(WR.mode==='app')return appApply();return apiClick?apiClick.call(this,e):aiDoAll();};
@@ -6749,6 +6874,33 @@ tick();setTimeout(tick,700);setTimeout(tick,2200);
 let mt=0;new MutationObserver(()=>{clearTimeout(mt);mt=setTimeout(tick,250);}).observe(D.body,{childList:true,subtree:true});
 })();
 </script><!--/tf13-->
+<script id="tfReview">/* Review before export: every story's headline next to the photo that will be used. Nothing is published unless the user confirms. */
+(function(){
+const D=document;const esc=x=>String(x==null?'':x).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const st=D.createElement('style');st.textContent='#tfRev{position:fixed;inset:0;z-index:120;background:rgba(5,6,9,.78);display:flex;align-items:center;justify-content:center}#tfRev .bx{width:min(760px,94vw);max-height:88vh;overflow:auto;background:#14161C;border:1px solid #2A2F3A;border-radius:18px;padding:22px;color:#E9ECF2;font:inherit}#tfRev h3{margin:0 0 4px;font-size:20px}#tfRev p.s{margin:0 0 14px;color:#9AA3B5;font-size:13.5px}#tfRev .row{display:flex;gap:14px;align-items:center;padding:10px;border:1px solid #262B36;border-radius:12px;margin-bottom:8px}#tfRev .row.bad{border-color:#E5391B;background:rgba(229,57,27,.08)}#tfRev canvas{width:132px;height:74px;border-radius:8px;background:#0B0E1A;flex:none}#tfRev .t{flex:1;font-size:15px;font-weight:700}#tfRev .w{color:#FF7A5C;font-size:12.5px;font-weight:600;margin-top:4px}#tfRev .no{font-size:12px;color:#9AA3B5}#tfRev .ft{display:flex;gap:10px;justify-content:flex-end;margin-top:14px}#tfRev .ft button{height:42px;padding:0 18px;border-radius:10px;border:1px solid #323845;background:#101217;color:#E9ECF2;font:inherit;font-weight:700;cursor:pointer}#tfRev .ft .pri{background:#16A34A;border-color:#16A34A;color:#fff}#tfRev .big{display:inline-block;font-size:11px;background:#E5391B;color:#fff;border-radius:6px;padding:1px 7px;margin-left:6px}';D.head.appendChild(st);
+function drawPic(cv,im){const c=cv.getContext('2d');cv.width=264;cv.height=148;c.fillStyle='#1B2340';c.fillRect(0,0,264,148);if(!im)return;try{const iw=im.naturalWidth||im.videoWidth||im.width,ih=im.naturalHeight||im.videoHeight||im.height;if(!iw||!ih)return;const k=Math.max(264/iw,148/ih);c.drawImage(im,(264-iw*k)/2,(148-ih*k)/2,iw*k,ih*k);}catch(e){}}
+window.tfReview=function(){return new Promise(res=>{
+  let st=[];try{st=window.tfThStories();}catch(e){}
+  if(!st.length)return res(true);
+  let mi=1;try{mi=window.tfThData().mainIdx||1;}catch(e){}
+  // scenes whose photo is not this story's own photo (should never happen; flagged loudly if it does)
+  const foreign={};try{if((settings.newsGroups||[]).length)scenes.forEach(sc=>{if(sc.special||sc.isChapter||sc.img)return;const p=+PL(sc).photo;const i=p?p-1:sc.autoPhoto;if(i!=null&&i>=0&&!galleryFor(sc).includes(i)){const k=sc.chIdx||1;foreign[k]=(foreign[k]||0)+1;}});}catch(e){}
+  const ov=D.createElement('div');ov.id='tfRev';
+  ov.innerHTML='<div class="bx" role="dialog" aria-label="এক্সপোর্টের আগে দেখে নিন"><h3>এক্সপোর্টের আগে দেখে নিন</h3><p class="s">প্রতিটি খবরের শিরোনাম আর তার ছবি মিলছে কিনা দেখুন। ভুল হলে "ফিরে যান" চেপে ছবি/লেখা বদলান।</p>'
+   +st.map(x=>'<div class="row'+(foreign[x.n]||!x.pic?' bad':'')+'"><canvas data-n="'+x.n+'"></canvas><div class="t">'+(typeof toBn==='function'?toBn(x.n):x.n)+'. '+esc(x.text||'(শিরোনাম নেই)')+(x.n===mi?'<span class="big">থাম্বনেইলের বড় খবর</span>':'')
+     +(!x.pic?'<div class="w">এই খবরের নিজের ছবি নেই — ভিডিওতে ছবি ছাড়া যাবে। চাইলে "ছবি" ধাপে এই খবরের ছবি দিন।</div>':'')
+     +(foreign[x.n]?'<div class="w">সতর্কতা: '+foreign[x.n]+'টি দৃশ্যে অন্য খবরের ছবি ধরা পড়েছে!</div>':'')+'</div></div>').join('')
+   +'<div class="ft"><button data-a="back">ফিরে যান</button><button class="pri" data-a="ok">ঠিক আছে, এক্সপোর্ট করুন</button></div></div>';
+  D.body.appendChild(ov);
+  ov.querySelectorAll('canvas').forEach(cv=>{const x=st.find(y=>String(y.n)===cv.dataset.n);drawPic(cv,x&&x.pic);});
+  const done=v=>{ov.remove();D.removeEventListener('keydown',k,true);res(v);};
+  const k=e=>{if(e.key==='Escape'){e.stopImmediatePropagation();done(false);}};D.addEventListener('keydown',k,true);
+  ov.addEventListener('click',e=>{if(e.target===ov)return done(false);const b=e.target.closest('[data-a]');if(b)done(b.dataset.a==='ok');});
+  setTimeout(()=>{const b=ov.querySelector('[data-a=ok]');if(b)b.focus();},40);
+});};
+try{const _ex=exportVideo;exportVideo=async function(){if(!window.__tfRevOK){if(!scenes.length)return _ex.apply(this,arguments);if(!(await window.tfReview()))return;}window.__tfRevOK=true;try{return await _ex.apply(this,arguments);}finally{window.__tfRevOK=false;}};}catch(e){console.error('review',e);}
+})();
+</script><!--/tfReview-->
 
 </body>
 </html>
