@@ -4992,5 +4992,629 @@ D.addEventListener('change',e=>{if(e.target&&e.target.id==='aspect')paint();});
 home();news();paint();setTimeout(()=>{home();news();paint();},800);
 })();
 </script><!--/m13-->
+<!-- ===== TF PARITY with TF News Studio for Windows (1.7.58): same video look + editors ===== -->
+<script>
+/* opening headlines carry no number; numbers 1, 2, 3 … start with the detailed news */
+(function(){try{const _l=layout;layout=function(){_l.apply(this,arguments);try{let inHead=false,news=0;const hasHead=scenes.some(s=>isHeadSc(s));
+  scenes.forEach(sc=>{if(sc.special)return;if(sc.isChapter){if(isHeadSc(sc)){inHead=true;sc.chapterNo=0;return;}inHead=false;news++;sc.chapterNo=news;return;}
+    if(inHead){sc.chapterNo=0;return;}sc.chapterNo=Math.max(1,news);});
+  if(hasHead&&typeof G==='object')G.chapters=Math.max(1,news);}catch(e){}};}catch(e){}})();
+/* thumbnail (same as the Windows app): any story can be the big one; every story has its own text and picture; order can change */
+(function(){try{
+const TH_=settings.th||(settings.th={});let THBG=null;
+const loadBg=()=>IDB.get('thBg').then(b=>{if(!b){THBG=null;return;}return blobImg(b).then(im=>{THBG=im;redraw();});}).catch(()=>{});
+const thDraw=()=>redraw();
+const onScreen=id=>{const x=document.getElementById('s-'+id);return!!(x&&x.classList.contains('on'));};
+const TCOL={red:{ac:'#E5391B',hl:'#FFD400',bt:'#fff'},yellow:{ac:'#FFD400',hl:'#FFD400',bt:'#17171A'},blue:{ac:'#1F6FEB',hl:'#7FE0FF',bt:'#fff'},green:{ac:'#0F8A5F',hl:'#FFE15A',bt:'#fff'}};
+const clean=s=>String(s||'').replace(/[*#]/g,'').replace(/\s+/g,' ').trim();
+function newsKey(){const ch=scenes.find(s=>s.isChapter&&!s.special&&!isHeadSc(s));const c=scenes.find(s=>!s.special&&!s.isChapter);return clean((ch&&ch.text)||(c&&c.text)||'').slice(0,80);}
+function thBgOk(){return TH_.bg!=='auto'&&THBG&&TH_.bgFor===newsKey();}
+function thStories(){const ch=scenes.filter(s=>s.isChapter&&!s.special&&!isHeadSc(s));const content=scenes.filter(s=>!s.special&&!s.isChapter);
+  const groups=ch.length?ch.map((c,k)=>({c,sc:scenes.filter(s=>!s.special&&!s.isChapter&&(s.chIdx||1)===k+1)})):[{c:null,sc:content}];
+  const picFor=g=>{for(const s of g){let im=null;try{im=scImg(s)||groupPhoto(s);}catch(e){}if(im&&(im.naturalWidth||im.videoWidth))return im;}return null;};
+  const allPics=g=>{const out=[];const add=im=>{if(im&&(im.naturalWidth||im.videoWidth)&&!out.includes(im))out.push(im);};g.forEach(s=>{try{add(scImg(s));}catch(e){}});try{if(g[0]&&typeof galleryFor==='function'&&(settings.newsGroups||[]).length)galleryFor(g[0]).forEach(i=>{const x=GALLERY[i];if(x&&x.kind!=='video')add(x.img);});}catch(e){}return out;};
+  return groups.map((g,k)=>{const n=k+1,own=allPics(g.sc),up=THPIC[n]&&THPIC.key===newsKey()?THPIC[n]:null,pi=((TH_.picIdx||{})[n]|0);
+    const pic=up||(own.length?own[pi%own.length]:picFor(g.sc));const tx=(TH_.txt||{})[n];
+    return {n,text:clean((g.c&&g.c.text)||(g.sc[0]&&(g.sc[0].hl||g.sc[0].text))||''),line:tx?clean(tx):'',raw:String((g.c&&g.c.raw)||''),pic,pics:own};});}
+// photos the user gave for single thumbnail stories (kept per news, in the browser database)
+const THPIC={key:''};(async()=>{try{const v=await IDB.get('thPics');if(v&&v.key){THPIC.key=v.key;for(const [n,b] of Object.entries(v.pics||{})){THPIC[n]=await blobImg(b);}try{thDraw();}catch(e){}}}catch(e){}})();
+async function thSetPic(n,blob){const k=newsKey();let v=null;try{v=await IDB.get('thPics');}catch(e){}if(!v||v.key!==k){v={key:k,pics:{}};Object.keys(THPIC).forEach(x=>{if(x!=='key')delete THPIC[x];});}
+  if(blob)v.pics[n]=blob;else delete v.pics[n];await IDB.set('thPics',v);THPIC.key=k;THPIC[n]=blob?await blobImg(blob):null;}
+function thAiLine(ai,n,isMain){if(!ai)return'';
+  if(ai.lines&&ai.lines[n])return clean(ai.lines[n]);
+  const am=+ai.mainIdx||1;                       // old format: "main" belongs to story mainIdx (default 1), items = the other stories in order
+  if(isMain&&n===am)return clean(ai.main||'');
+  if(Array.isArray(ai.items)){const others=[];for(let i=1;i<=20;i++)if(i!==am)others.push(i);const k=others.indexOf(n);if(k>=0&&ai.items[k]){const it=ai.items[k];return clean(typeof it==='object'?(it.t||it.text||''):it);}}
+  return '';}
+function thData(){const st=thStories();
+  const ai=(TH_.ai&&TH_.ai.key===newsKey())?TH_.ai:null;
+  // the big story: chosen by the user, else the one AI picked, else story 1 — its OWN photo always goes with it
+  let mi=+TH_.mainIdx||(ai&&+ai.mainIdx)||1;if(mi<1||mi>st.length)mi=1;const M=st[mi-1]||{n:1,text:'',raw:'',pic:null};
+  let others=st.filter(x=>x.n!==mi);const ord=Array.isArray(TH_.order)?TH_.order:[];if(ord.length)others=others.slice().sort((a,b)=>{const ia=ord.indexOf(a.n),ib=ord.indexOf(b.n);return (ia<0?99+a.n:ia)-(ib<0?99+b.n:ib);});
+  const head=clean(TH_.title)||M.line||thAiLine(ai,mi,true)||M.text||clean(settings.brand)||'আজকের খবর';
+  let hl='';if(!TH_.title){const src=(ai&&ai.hl&&(+ai.mainIdx||1)===mi&&ai.hl)||((M.raw.match(/\*([^*]+)\*/)||[])[1]);if(src)hl=clean(src);}
+  const items=others.slice(0,3).map(x=>x.line||thAiLine(ai,x.n,false)||shortText(x.text,26));
+  const itemPics=others.slice(0,3).map(x=>x.pic);   // index i of items and itemPics is the SAME story
+  let main=M.pic;
+  if(!main&&!(settings.newsGroups||[]).length&&st.length<=1)GALLERY.some(g=>{if(g.kind!=='video'&&g.img){main=g.img;return true;}return false;}); // single manual story only
+  const tag=clean(TH_.badge)||clean(ai&&ai.tag)||'ব্রেকিং নিউজ';
+  return{head,hl,tag,count:Math.max(st.length,1),items,itemPics,main,mainIdx:mi,stories:st,order:others.map(x=>x.n)};}
+window.tfThStories=thStories;window.tfThData=thData;window.tfThDraw=(c,w,h)=>drawThumb(c,w,h);window.tfThSet=(k,v)=>{TH_[k]=v;try{save();}catch(e){}try{thDraw();}catch(e){}};
+function cover(c,im,x,y,w,h,zoom=1){const iw=im.naturalWidth||im.videoWidth||im.width,ih=im.naturalHeight||im.videoHeight||im.height;if(!iw||!ih)return;const s=Math.max(w/iw,h/ih)*zoom;const dw=iw*s,dh=ih*s;c.drawImage(im,x+(w-dw)/2,y+(h-dh)/2,dw,dh);}
+function wrapT(c,text,maxW,size,maxLines){c.font=`800 ${size}px ${FONT}`;const words=text.split(' ');const lines=[];let cur='';for(const w of words){const t=cur?cur+' '+w:w;if(c.measureText(t).width>maxW&&cur){lines.push(cur);cur=w;}else cur=t;}if(cur)lines.push(cur);return lines.length<=maxLines?lines:null;}
+function fitHead(c,text,maxW,maxH,big,maxLines){for(let s=big;s>=26;s-=4){const L=wrapT(c,text,maxW,s,maxLines);if(L&&L.length*s*1.2<=maxH)return{L,s};}const L=wrapT(c,text,maxW,26,99)||[text];return{L:L.slice(0,maxLines),s:26};}
+function headLines(c,f,x,y,col,hl,center){const hw=hl?hl.split(' '):null;let ly=y+f.s;
+  f.L.forEach((ln,li)=>{c.font=`800 ${f.s}px ${FONT}`;const ws=ln.split(' ');const lw=c.measureText(ln).width;let xx=center?x-lw/2:x;
+    ws.forEach((wd,k2)=>{const isH=hw?hw.includes(wd):(li===f.L.length-1&&f.L.length>1)||(f.L.length===1&&k2>=Math.ceil(ws.length*.5));
+      c.lineWidth=f.s*.15;c.strokeStyle='rgba(0,0,0,.9)';c.lineJoin='round';c.strokeText(wd,xx,ly);c.fillStyle=isH?col.hl:'#fff';c.fillText(wd,xx,ly);xx+=c.measureText(wd+(k2<ws.length-1?' ':'')).width;});ly+=f.s*1.16;});return ly;}
+function badge(c,txt,x,y,u,col){c.font=`800 ${40*u}px ${FONT}`;const bw=c.measureText(txt).width+60*u;c.fillStyle=col.ac;rrC(c,x,y,bw,62*u,10*u);c.fill();c.fillStyle=col.bt;c.beginPath();c.arc(x+22*u,y+31*u,7*u,0,7);c.fill();c.fillText(txt,x+40*u,y+45*u);return bw;}
+function datePill(c,x,y,u){if(!settings.date)return;c.font=`600 ${28*u}px ${FONT}`;const dw=c.measureText(settings.date).width+32*u;c.fillStyle='rgba(0,0,0,.55)';rrC(c,x,y+6*u,dw,50*u,25*u);c.fill();c.fillStyle='#fff';c.fillText(settings.date,x+16*u,y+40*u);}
+function logoMark(c,w,P,u){const lr=54*u;const lx=w-P-lr,ly=P+lr;if(logoImg){c.save();c.shadowColor='rgba(0,0,0,.45)';c.shadowBlur=18*u;c.fillStyle='#fff';c.beginPath();c.arc(lx,ly,lr,0,7);c.fill();c.shadowBlur=0;c.beginPath();c.arc(lx,ly,lr-5*u,0,7);c.clip();const iw=logoImg.naturalWidth,ih=logoImg.naturalHeight,s=(lr*1.7)/Math.max(iw,ih);c.drawImage(logoImg,lx-iw*s/2,ly-ih*s/2,iw*s,ih*s);c.restore();}
+  else if(settings.brand){c.font=`800 ${32*u}px ${FONT}`;const bw=c.measureText(settings.brand).width+34*u;c.fillStyle='rgba(0,0,0,.6)';rrC(c,w-P-bw,P,bw,56*u,28*u);c.fill();c.fillStyle='#fff';c.fillText(settings.brand,w-P-bw+17*u,P+38*u);}}
+function bgPhoto(c,im,x,y,w,h){c.save();c.filter='saturate(1.2) contrast(1.1)';cover(c,im,x,y,w,h,1.04);c.restore();}
+function noPhotoBg(c,w,h,u,col){const g=c.createLinearGradient(0,0,w,h);g.addColorStop(0,'#10162E');g.addColorStop(1,col.ac==='#FFD400'?'#7a5b00':col.ac);c.fillStyle=g;c.fillRect(0,0,w,h);c.globalAlpha=.07;c.fillStyle='#fff';for(let x=-h;x<w;x+=46*u){c.beginPath();c.moveTo(x,h);c.lineTo(x+h,0);c.lineTo(x+h+18*u,0);c.lineTo(x+18*u,h);c.fill();}c.globalAlpha=1;}
+function drawThumb(c,w,h){
+  const d=thData();const col=TCOL[TH_.color]||TCOL.red;const land=w>=h*1.15;const u=Math.min(w,h)/1080;const P=(land?60:50)*u;
+  const main=thBgOk()?THBG:d.main;const bulletin=TH_.layout==='single'?false:TH_.layout==='bulletin'?d.items.length>0:d.items.length>0;
+  c.save();c.textBaseline='alphabetic';
+  /* reset EVERY state a previous scene may have left on the shared video canvas (a leftover textAlign='center' pushed the headline half off-screen to the left in 9:16 export) */
+  c.textAlign='left';c.direction='ltr';c.globalAlpha=1;c.globalCompositeOperation='source-over';c.shadowBlur=0;c.shadowOffsetX=0;c.shadowOffsetY=0;c.shadowColor='rgba(0,0,0,0)';c.lineWidth=1;c.lineJoin='miter';try{c.setLineDash([]);}catch(e){}try{c.filter='none';}catch(e){}
+  c.fillStyle='#0B0E1A';c.fillRect(0,0,w,h);
+  if(land){
+    const stripH=bulletin?h*.34:0;const topH=h-stripH;
+    if(main)bgPhoto(c,main,w*.3,0,w*.7,topH+(bulletin?0:0));else noPhotoBg(c,w,topH,u,col);
+    let g=c.createLinearGradient(0,0,w,0);g.addColorStop(0,'rgba(8,10,22,.98)');g.addColorStop(.38,'rgba(8,10,22,.9)');g.addColorStop(.6,'rgba(8,10,22,.25)');g.addColorStop(.78,'rgba(8,10,22,0)');c.fillStyle=g;c.fillRect(0,0,w,topH);
+    if(main){c.fillStyle=col.ac;c.fillRect(0,0,12*u,topH);}
+    const bw=badge(c,d.tag,P,P,u,col);datePill(c,P+bw+12*u,P,u);logoMark(c,w,P,u);
+    if(TH_.text!==false){const top=P+90*u;const f=fitHead(c,d.head,w*.56,topH-top-(bulletin?40:120)*u,bulletin?150*u:170*u,bulletin?2:3);
+      let ly=top+Math.max(0,(topH-top-(bulletin?30:110)*u-f.L.length*f.s*1.16)*.35);ly=headLines(c,f,P,ly,col,d.hl,false);
+      c.fillStyle=col.ac;c.fillRect(P,ly-f.s*.72,170*u,11*u);
+      const sub=clean(TH_.sub);if(sub&&!bulletin){c.font=`800 ${38*u}px ${FONT}`;const sw=Math.min(c.measureText(sub).width+48*u,w*.55);c.fillStyle='#fff';rrC(c,P,ly-f.s*.4,sw,62*u,31*u);c.fill();c.fillStyle='#17171A';c.fillText(sub,P+24*u,ly-f.s*.4+44*u);}}
+    if(bulletin){// TV-style strip of the other stories
+      const y0=topH;c.fillStyle='#0B0E1A';c.fillRect(0,y0,w,stripH);c.fillStyle=col.ac;c.fillRect(0,y0,w,8*u);
+      const n=Math.min(3,d.items.length);const gap=18*u;const tw=(w-P*2-gap*(n-1))/n;const th=stripH-40*u;
+      for(let i=0;i<n;i++){const x=P+i*(tw+gap),y=y0+24*u;const im=d.itemPics[i];c.save();rrC(c,x,y,tw,th,14*u);c.clip();
+        if(im)bgPhoto(c,im,x,y,tw,th);else{const gg=c.createLinearGradient(x,y,x+tw,y+th);gg.addColorStop(0,'#1B2340');gg.addColorStop(1,'#2C3762');c.fillStyle=gg;c.fillRect(x,y,tw,th);}
+        const gr=c.createLinearGradient(0,y+th*.25,0,y+th);gr.addColorStop(0,'rgba(0,0,0,0)');gr.addColorStop(1,'rgba(0,0,0,.92)');c.fillStyle=gr;c.fillRect(x,y,tw,th);
+        const f2=fitHead(c,d.items[i],tw-40*u,th*.5,58*u,2);let yy=y+th-18*u-(f2.L.length-1)*f2.s*1.12;c.font=`800 ${f2.s}px ${FONT}`;
+        f2.L.forEach(l=>{c.lineWidth=f2.s*.12;c.strokeStyle='rgba(0,0,0,.85)';c.strokeText(l,x+20*u,yy);c.fillStyle='#fff';c.fillText(l,x+20*u,yy);yy+=f2.s*1.12;});c.restore();
+        c.fillStyle=col.ac;rrC(c,x+14*u,y+14*u,56*u,48*u,10*u);c.fill();c.fillStyle=col.bt;c.font=`800 ${34*u}px ${FONT}`;c.textAlign='center';c.fillText(toBn(i+2),x+42*u,y+50*u);c.textAlign='left';}}
+  }else{
+    const ph=h*(bulletin?.42:.55);if(main)bgPhoto(c,main,0,0,w,ph+80*u);else noPhotoBg(c,w,ph+80*u,u,col);
+    const g=c.createLinearGradient(0,ph-240*u,0,ph+90*u);g.addColorStop(0,'rgba(8,10,22,0)');g.addColorStop(1,'rgba(8,10,22,1)');c.fillStyle=g;c.fillRect(0,0,w,h);c.fillStyle='#080A16';c.fillRect(0,ph+80*u,w,h);
+    logoMark(c,w,P,u);let y=ph-40*u;const bw=badge(c,d.tag,P,y,u,col);datePill(c,P+bw+12*u,y,u);
+    if(TH_.text!==false){const f=fitHead(c,d.head,w-P*2,h*.24,120*u,3);const ly=headLines(c,f,P,y+70*u,col,d.hl,false);c.fillStyle=col.ac;c.fillRect(P,ly-f.s*.72,160*u,10*u);
+      if(bulletin){const n=Math.min(3,d.items.length);let yy=ly+10*u;const rowH=Math.min(200*u,(h-yy-P)/Math.max(1,n));
+        for(let i=0;i<n;i++){const im=d.itemPics[i];const x=P;c.save();rrC(c,x,yy,rowH*1.4,rowH-16*u,12*u);c.clip();if(im)bgPhoto(c,im,x,yy,rowH*1.4,rowH-16*u);else{c.fillStyle='#1B2340';c.fillRect(x,yy,rowH*1.4,rowH);}c.restore();
+          c.fillStyle=col.ac;rrC(c,x+8*u,yy+8*u,46*u,40*u,8*u);c.fill();c.fillStyle=col.bt;c.font=`800 ${28*u}px ${FONT}`;c.textAlign='center';c.fillText(toBn(i+2),x+31*u,yy+38*u);c.textAlign='left';
+          const f2=fitHead(c,d.items[i],w-P*2-rowH*1.4-24*u,rowH-24*u,52*u,2);let ty=yy+f2.s;c.font=`800 ${f2.s}px ${FONT}`;c.fillStyle='#fff';f2.L.forEach(l=>{c.fillText(l,x+rowH*1.4+24*u,ty);ty+=f2.s*1.12;});yy+=rowH;}}
+      else{const sub=clean(TH_.sub);if(sub){c.font=`800 ${38*u}px ${FONT}`;const sw=Math.min(c.measureText(sub).width+48*u,w-P*2);c.fillStyle='#fff';rrC(c,P,ly-f.s*.4,sw,62*u,31*u);c.fill();c.fillStyle='#17171A';c.fillText(sub,P+24*u,ly-f.s*.4+44*u);}}}
+  }
+  c.restore();}
+function rrC(c,x,y,w,h,r){c.beginPath();c.roundRect?c.roundRect(x,y,w,h,r):c.rect(x,y,w,h);}
+window.tfThStories=thStories;window.tfThData=()=>thData();window.tfThDraw=(c,w,h)=>drawThumb(c,w,h);window.thSetPic=thSetPic;
+window.tfThSet=(k,v)=>{TH_[k]=v;try{save();}catch(e){}redraw();try{dirty=true;}catch(e){}};
+const thS=()=>(TH_.pos==='start'||TH_.pos==='both')?+TH_.ds||0:0,thE=()=>(TH_.pos==='end'||TH_.pos==='both')?+TH_.de||0:0;
+const inThumbM=t=>scenes.length&&((thS()>0&&t<thS())||(thE()>0&&t>=total-thE()));
+const _ra=renderAt;renderAt=function(t){if(inThumbM(t)){drawThumb(mctx,cv.width,cv.height);try{if(typeof duckFrame==='function')duckFrame();}catch(e){}return;}return _ra.apply(this,arguments);};
+try{window.__tf.renderAt=t=>renderAt(t);}catch(e){}
+const thSize=()=>{const[aw,ah]=(ASPECTS[settings.aspect]||ASPECTS['16:9']);const land=aw>=ah;const W0=land?1280:720;return[W0,Math.round(W0*ah/aw)];};
+function redraw(){const[w,h]=thSize();const c=document.getElementById('thCv');if(c&&onScreen('thumb')){if(c.width!==w||c.height!==h){c.width=w;c.height=h;}drawThumb(c.getContext('2d'),w,h);}
+  const e=document.getElementById('exThCv');if(e&&onScreen('export')){const s=480/Math.max(w,h);const ew=Math.round(w*s),eh=Math.round(h*s);if(e.width!==ew||e.height!==eh){e.width=ew;e.height=eh;}const g=e.getContext('2d');g.save();g.scale(s,s);drawThumb(g,w,h);g.restore();}}
+window.tfThRedraw=redraw;
+loadBg();
+const st=document.getElementById('s-thumb');if(st){st.addEventListener('input',()=>requestAnimationFrame(redraw),true);st.addEventListener('change',()=>{setTimeout(redraw,30);setTimeout(()=>loadBg(),500);},true);st.addEventListener('click',()=>{setTimeout(redraw,60);setTimeout(()=>loadBg(),600);},true);}
+setInterval(()=>{if(onScreen('thumb')||onScreen('export'))redraw();},700);
+const dl=document.getElementById('thDl');if(dl)dl.onclick=()=>{const[w,h]=thSize();const c2=document.createElement('canvas');c2.width=w;c2.height=h;drawThumb(c2.getContext('2d'),w,h);
+  const name=(settings.brand||'TF-News').replace(/[^\wঀ-৿-]+/g,'-')+'-thumbnail-'+new Date().toISOString().slice(0,16).replace(/[:T]/g,'-')+'.jpg';
+  const save2=q=>c2.toBlob(b=>{if(!b){alert('থাম্বনেইল বানানো যায়নি।');return;}if(b.size>1.9*1024*1024&&q>.6)return save2(q-.08);deliverBlob(b,name,'image/jpeg',false);},'image/jpeg',q);save2(.92);};
+}catch(e){console.error('thumb port',e)}})();
+/* Desktop video look for TF News Studio (runs inside the video editor page, desktop version only).
+   - the opening "এই মুহূর্তের প্রধান শিরোনাম" part has no story numbers (numbers start with the detailed news)
+   - 9:16 / vertical: the top headline is animated like the text below; the text below sits straight on the page
+     (no small box) and always shows whole sentences, so the video is understood even without sound
+   - 9:16 / vertical: under the ticker, a rotating follow / like / share / comment button with a tapping hand
+   - news-to-news transition sound: a clean, professional swoosh instead of the old "thud" */
+(function () {
+  if (window.__tfRender) return; window.__tfRender = 1;
+  const E = (x) => 1 - Math.pow(1 - Math.max(0, Math.min(1, x)), 3);
+  const clamp01 = (x) => Math.max(0, Math.min(1, x));
+  const BACK = (x) => { x = clamp01(x); const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); };
+  const headSc = (sc) => typeof isHeadSc === 'function' && isHeadSc(sc);
+
+  /* ---------- text layout cache (measuring Bangla text every frame is slow) ---------- */
+  const LC = new Map();
+  function fitLines(s, maxW, size0, minSize, maxH, lhK, weight) {
+    const k = s + '|' + maxW + '|' + size0 + '|' + maxH + '|' + weight;
+    const hit = LC.get(k); if (hit) return hit;
+    let size = size0, lines = wrapLines(s, maxW, size, weight);
+    while (size > minSize && lines.length * size * lhK > maxH) { size -= 2; lines = wrapLines(s, maxW, size, weight); }
+    const r = { size, lines };
+    if (LC.size > 400) LC.delete(LC.keys().next().value);
+    LC.set(k, r); return r;
+  }
+  // one text line with one of three entrances: rise + fade, wipe from the left, slide in from the left
+  function animLine(l, x, y, size, col, align, weight, p, v) {
+    if (p <= 0) return;
+    ctx.save();
+    if (v === 1) {
+      const w = tw(l, size, weight), lx = align === 'center' ? x - w / 2 : x;
+      ctx.beginPath(); ctx.rect(lx - 6, y - size * 1.1, (w + 12) * p, size * 1.5); ctx.clip();
+      text(l, x, y, size, col, align, weight);
+    } else if (v === 2) { ctx.globalAlpha *= p; text(l, x - (1 - p) * 40, y, size, col, align, weight); }
+    else { ctx.globalAlpha *= p; text(l, x, y + (1 - p) * 22, size, col, align, weight); }
+    ctx.restore();
+  }
+
+  /* ---------- 1) the opening headline card: no number ---------- */
+  try {
+    const CH = TPL.chapter, orig = CH.draw;
+    CH.draw = function (sc, t) {
+      if (!headSc(sc)) return orig.apply(this, arguments);
+      rect(0, 0, W, H, settings.style === 'news' ? C.ink : C.blue); noiseOver();
+      const lp = eo(prog(t, .05, .9)); ctx.save(); ctx.setLineDash([22, 16]); line(0, 560, W * lp, 560, 'rgba(255,255,255,.75)', 3); ctx.restore();
+      const cp = BACK(prog(t, .1, .7)); if (cp > 0) circ(1440, 540, 310 * cp, C.red);
+      // a "list of headlines" sign in the red disc: three lines come in one by one
+      [[-150, 300], [-150, 240], [-150, 270]].forEach(([dx, w], i) => {
+        const p = E(prog(t, .35 + i * .14, .45)); if (p <= 0) return;
+        const y = 430 + i * 95;
+        ctx.save(); ctx.globalAlpha = p;
+        circ(1440 + dx + 14, y + 20, 14, '#fff');
+        rr(1440 + dx + 48, y + 4, (w - 40) * p, 32, 16, '#fff');
+        ctx.restore();
+      });
+      const lines = wrapLines(sc.chapterTitle, 1000, 120).slice(0, 3); const y0 = lines.length === 1 ? 600 : lines.length === 2 ? 500 : 420;
+      lines.forEach((l, i) => { const p = eo(prog(t, .25 + i * .18, .6)); if (p <= 0) return; const x = 150 - (1 - p) * 220, y = y0 + i * 160; ctx.save(); ctx.globalAlpha = p; if (i % 2 === 1) { const w = tw(l, 120); rect(x - 22, y - 112, w + 44, 150, settings.style === 'news' ? C.red : '#111'); } text(l, x, y, 120, '#fff'); ctx.restore(); });
+    };
+  } catch (e) { console.error('head card', e); }
+
+  /* ---------- 2) 16:9 top bar: the headline lines show "শিরোনাম" but no number ---------- */
+  try {
+    chrome16 = function (sc, T, dark) {
+      const ink = dark ? 'rgba(236,229,213,.88)' : C.ink, faint = dark ? 'rgba(236,229,213,.35)' : 'rgba(27,27,31,.32)';
+      rect(0, 0, W * (total ? T / total : 0), 6, C.red);
+      [[44, 44], [W - 44, 44]].concat(settings.ticker ? [] : [[44, H - 44], [W - 44, H - 44]]).forEach((p) => cross(p[0], p[1], faint));
+      let x = 78;
+      if (settings.logoPos === 'left' && logoImg) { x += logoDraw(78, 48, 72) + 22; }
+      if (LIVE) { rr(x, 58, 132, 44, 4, C.red); if (Math.floor(performance.now() / 600) % 2) circ(x + 24, 80, 8, '#fff'); text('LIVE', x + 42, 92, 30, '#fff'); x += 150; }
+      const hbk = !!sc.headBlock;
+      if ((sc.chapterNo || hbk) && !sc.special && sc.type !== 'chapter') {
+        let x2 = x;
+        if (sc.chapterNo && !hbk) { rr(x, 62, 58, 36, 3, settings.style === 'news' ? C.red : ink); text(toBn(pad(sc.chapterNo)), x + 29, 89, 24, settings.style === 'news' ? '#fff' : (dark ? C.night : C.paper), 'center'); x2 = x + 72; }
+        const hb = hbk && sc.text; const full = hb ? shortText(String(sc.text).replace(/[*#]/g, '').trim(), 52) : shortText(sc.chapterTitle, 44);
+        const lt = Math.max(0, T - (sc.start || 0)), chars = [...full], n = Math.min(chars.length, Math.floor(lt * 30)); const shown = chars.slice(0, n).join('');
+        if (hb) { const lw = tw('শিরোনাম', 22, 700) + 20; rr(x2, 66, lw, 30, 3, 'rgba(229,57,27,.18)'); text('শিরোনাম', x2 + 10, 88, 22, C.red, 'left', 700); text(shown, x2 + 10 + lw, 90, 26, ink, 'left', 600); if (n < chars.length || Math.floor(lt * 2) % 2 === 0) rect(x2 + 14 + lw + tw(shown, 26, 600), 68, 3, 28, C.red); }
+        else { text(shown, x2, 90, 26, ink, 'left', 600); if (n < chars.length) rect(x2 + 4 + tw(shown, 26, 600), 68, 3, 28, C.red); }
+      }
+      let rx = W - 84;
+      if (settings.logoPos === 'right' && logoImg) { rx -= logoDraw(rx, 48, 72, 'right') + 20; }
+      if (settings.style === 'news' && sc.type !== 'breaking' && sc.type !== 'intro') { const ds = LIVE ? bnClock() : (settings.date || ''); if (ds) { const w = tw(ds, 24, 600) + 66; rr(rx - w, 58, w, 42, 4, ink); if (Math.floor(T * 1.5) % 2 === 0) circ(rx - w + 24, 79, 7, C.red); text(ds, rx - w + 42, 88, 24, dark ? C.night : C.paper, 'left', 600); } }
+      if (!settings.ticker) { [ink, C.blue, C.red, faint].forEach((c, i) => rect(80 + i * 20, H - 52, 14, 14, c)); if (settings.brand) mono(settings.brand.toUpperCase(), W - 80, H - 40, 20, faint, 'right'); }
+    };
+  } catch (e) { console.error('chrome16', e); }
+
+  /* ---------- 3) whole sentences for the on-screen text ---------- */
+  function capList(sc) {
+    const src = String(sc.text || '');
+    if (sc._capSrc === src && sc._caps) return sc._caps;
+    const MAX = 150, out = [];
+    const byWords = (s) => { const ws = s.split(' '), n = Math.ceil(s.length / MAX), per = Math.ceil(ws.length / n); for (let i = 0; i < ws.length; i += per) out.push(ws.slice(i, i + per).join(' ')); };
+    sentences(src.replace(/[*#]/g, '').replace(/\s+/g, ' ').trim()).forEach((s) => {
+      if (s.length <= MAX) { out.push(s); return; }
+      let cur = '';
+      s.split(/(?<=[,،;:])\s+/).forEach((p) => { const n = cur ? cur + ' ' + p : p; if (n.length > MAX && cur) { cur.length > MAX ? byWords(cur) : out.push(cur); cur = p; } else cur = n; });
+      if (cur) { cur.length > MAX ? byWords(cur) : out.push(cur); }
+    });
+    for (let i = out.length - 1; i > 0; i--) if (out[i].length < 22) { out[i - 1] += ' ' + out[i]; out.splice(i, 1); }
+    sc._caps = out; sc._capSrc = src; return out;
+  }
+  function capAt(sc, t) {
+    const L = capList(sc); if (!L.length) return null;
+    const w = L.map((s) => s.length + 8), sum = w.reduce((a, b) => a + b, 0), dur = sc.dur || 1, f = Math.max(0, Math.min(.9999, t / dur));
+    let acc = 0;
+    for (let i = 0; i < L.length; i++) { const a = acc; acc += w[i] / sum; if (f < acc) return { s: L[i], i, lt: (f - a) * dur }; }
+    return { s: L[L.length - 1], i: L.length - 1, lt: 0 };
+  }
+  window.tfCapAt = capAt;
+
+  /* ---------- 4) follow / like / share / comment call to action with a tapping hand ---------- */
+  function icon(k, x, y, s, col, p) {   // p: 0..1 reaction after the tap
+    ctx.save(); ctx.translate(x, y); ctx.fillStyle = col; ctx.strokeStyle = col; ctx.lineWidth = s * .09; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    if (k === 'follow') {   // bell, rings after the tap
+      ctx.rotate(Math.sin(p * Math.PI * 6) * .35 * (1 - p));
+      ctx.beginPath(); ctx.moveTo(-s * .36, s * .22); ctx.quadraticCurveTo(-s * .3, -s * .05, -s * .3, -s * .14); ctx.arc(0, -s * .14, s * .3, Math.PI, 0); ctx.quadraticCurveTo(s * .3, -s * .05, s * .36, s * .22); ctx.closePath(); ctx.fill();
+      ctx.fillRect(-s * .42, s * .2, s * .84, s * .08);
+      ctx.beginPath(); ctx.arc(0, s * .36, s * .09, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(0, -s * .46, s * .06, 0, Math.PI * 2); ctx.fill();
+    } else if (k === 'like') {   // heart, pumps after the tap
+      const z = 1 + .3 * Math.sin(p * Math.PI) ; ctx.scale(z, z);
+      ctx.beginPath(); ctx.moveTo(0, s * .36); ctx.bezierCurveTo(-s * .62, -s * .04, -s * .3, -s * .52, 0, -s * .18); ctx.bezierCurveTo(s * .3, -s * .52, s * .62, -s * .04, 0, s * .36); ctx.fill();
+    } else if (k === 'share') {   // three dots joined, the arrow moves out
+      const d = s * .08 * Math.sin(p * Math.PI);
+      const pts = [[s * .26 + d, -s * .28 - d], [-s * .26, 0], [s * .26 + d, s * .28 + d]];
+      ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]); ctx.lineTo(pts[1][0], pts[1][1]); ctx.lineTo(pts[2][0], pts[2][1]); ctx.stroke();
+      pts.forEach(([a, b]) => { ctx.beginPath(); ctx.arc(a, b, s * .14, 0, Math.PI * 2); ctx.fill(); });
+    } else {   // comment bubble with three dots that blink
+      ctx.beginPath(); ctx.roundRect(-s * .42, -s * .34, s * .84, s * .58, s * .16); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(-s * .2, s * .2); ctx.lineTo(-s * .3, s * .44); ctx.lineTo(0, s * .22); ctx.fill();
+      for (let i = 0; i < 3; i++) { const on = p > 0 && Math.floor(p * 9 + i) % 3 === 0; ctx.fillStyle = on ? '#FFD400' : 'rgba(0,0,0,.45)'; ctx.beginPath(); ctx.arc((i - 1) * s * .2, -s * .05, s * .06, 0, Math.PI * 2); ctx.fill(); }
+    }
+    ctx.restore();
+  }
+  function hand(x, y, s, press) {   // pointing hand; (x, y) = finger tip
+    ctx.save(); ctx.translate(x, y); ctx.rotate(-.35); ctx.scale(1 - press * .08, 1 - press * .08);
+    ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = s * .12; ctx.shadowOffsetY = s * .05;
+    ctx.fillStyle = '#FFE0BD'; ctx.strokeStyle = '#3A2A1E'; ctx.lineWidth = s * .045; ctx.lineJoin = 'round';
+    const f = (x0, y0, w, h) => { ctx.beginPath(); ctx.roundRect(x0, y0, w, h, w / 2); ctx.fill(); ctx.stroke(); };
+    f(-s * .11, 0, s * .22, s * .62);                       // index finger
+    ctx.shadowColor = 'transparent';
+    f(s * .09, s * .34, s * .2, s * .38); f(s * .27, s * .4, s * .19, s * .34); f(s * .43, s * .46, s * .17, s * .3);   // folded fingers
+    ctx.beginPath(); ctx.roundRect(-s * .16, s * .5, s * .78, s * .5, s * .2); ctx.fill(); ctx.stroke();                  // palm
+    ctx.beginPath(); ctx.roundRect(-s * .34, s * .52, s * .26, s * .4, s * .13); ctx.fill(); ctx.stroke();                // thumb
+    ctx.restore();
+  }
+  let ctaReal = null;   // the user's like/follow choice while the old pop-ups are switched off for one frame
+  function ctaStrip(MW, y0, h, T) {
+    const brand = String(settings.brand || '').trim();
+    if ((ctaReal !== null ? ctaReal : settings.cta) === false) { if (brand) text('ফলো করুন: ' + brand, MW / 2, y0 + h / 2 + 10, 30, C.mid, 'center', 600); return; }
+    const items = [
+      { k: 'follow', t: brand ? 'ফলো করুন · ' + brand : 'ফলো করুন', c: '#E5391B' },
+      { k: 'like', t: 'লাইক দিন', c: '#1F6FEB' },
+      { k: 'share', t: 'শেয়ার করুন', c: '#0F8A5F' },
+      { k: 'comment', t: 'কমেন্টে মত জানান', c: '#7C3AED' }];
+    const per = Math.max(3, +settings.ctaEvery || 4), k = Math.floor(T / per) % items.length, lt = T - Math.floor(T / per) * per, it = items[k];
+    const inP = BACK(lt / .45), outP = clamp01((per - lt) / .3), a = Math.min(clamp01(lt / .2), outP);
+    if (a <= 0) return;
+    const cy = y0 + h / 2 - 4, fs = 34, isz = 44, padX = 30;
+    let tws = tw(it.t, fs, 800); const maxT = MW - 200; let fsz = fs; while (tws > maxT && fsz > 22) { fsz -= 2; tws = tw(it.t, fsz, 800); }
+    const bw = tws + isz + padX * 2 + 16, bh = 80, bx = MW / 2 - bw / 2;
+    const tap = per * .42, press = lt > tap && lt < tap + .22 ? Math.sin((lt - tap) / .22 * Math.PI) : 0, after = clamp01((lt - tap) / 1.1);
+    const sc = (.75 + .25 * inP) * (1 - press * .07);
+    ctx.save(); ctx.globalAlpha = a; ctx.translate(MW / 2, cy); ctx.scale(sc, sc); ctx.translate(-MW / 2, -cy);
+    // soft glow + pill
+    ctx.shadowColor = it.c; ctx.shadowBlur = 26 + 10 * Math.sin(T * 4); ctx.fillStyle = it.c;
+    ctx.beginPath(); ctx.roundRect(bx, cy - bh / 2, bw, bh, bh / 2); ctx.fill(); ctx.shadowBlur = 0; ctx.shadowColor = 'transparent';
+    ctx.fillStyle = 'rgba(255,255,255,.18)'; ctx.beginPath(); ctx.roundRect(bx + 4, cy - bh / 2 + 4, bw - 8, bh / 2 - 6, (bh - 8) / 2); ctx.fill();
+    // shine passing over the button
+    const sx = bx - 120 + ((T * 260) % (bw + 400));
+    ctx.save(); ctx.beginPath(); ctx.roundRect(bx, cy - bh / 2, bw, bh, bh / 2); ctx.clip();
+    const g = ctx.createLinearGradient(sx, 0, sx + 90, 0); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(.5, 'rgba(255,255,255,.35)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g; ctx.fillRect(sx, cy - bh / 2, 90, bh); ctx.restore();
+    // icon disc + label
+    circ(bx + padX + isz / 2, cy, isz / 2 + 8, '#fff');
+    icon(it.k, bx + padX + isz / 2, cy + 2, isz * .95, it.c, after < 1 && lt > tap ? after : 0);
+    text(it.t, bx + padX + isz + 16 + 8, cy + fsz * .36, fsz, '#fff', 'left', 800);
+    ctx.restore();
+    // ripple where the finger taps
+    const tx = MW / 2 + bw * .32, tyy = cy + 6;
+    if (lt > tap && lt < tap + .7) { const rp = (lt - tap) / .7; ctx.save(); ctx.globalAlpha = (1 - rp) * .8 * a; ctx.strokeStyle = '#fff'; ctx.lineWidth = 6 * (1 - rp) + 1; ctx.beginPath(); ctx.arc(tx, tyy, 14 + rp * 70, 0, Math.PI * 2); ctx.stroke(); ctx.restore(); }
+    // hand: comes in from the lower right, taps, then leaves
+    const hin = E((lt - per * .12) / (tap - per * .12)), hout = clamp01((lt - tap - .5) / .6);
+    if (lt > per * .12 && hout < 1) {
+      const fx = tx + (1 - hin) * 220 + hout * 240, fy = tyy + (1 - hin) * 120 + hout * 140;
+      ctx.save(); ctx.globalAlpha = a * (1 - hout); hand(fx, fy, 78, press); ctx.restore();
+    }
+  }
+
+  /* ---------- 5) vertical / square page ---------- */
+  const headOf = (sc) => LIVE ? sc.text : (sc.special ? (settings.brand || '') : (sc.isChapter ? sc.chapterTitle : (sc.chapterTitle || PL(sc).head || scHead(sc))));
+  function headStart(sc, head) {
+    if (sc._hh === head && sc._hs != null) return sc._hs;
+    const i = scenes.indexOf(sc); let s = sc.start || 0;
+    for (let k = i - 1; k >= 0; k--) { const p = scenes[k]; let h2 = ''; try { h2 = headOf(p); } catch (e) {} if (h2 !== head) break; s = p.start || 0; }
+    sc._hh = head; sc._hs = s; return s;
+  }
+  const hash = (s) => { let h = 0; for (const ch of String(s)) h = (h * 31 + ch.charCodeAt(0)) | 0; return Math.abs(h); };
+  composeV = function (sc, T, t) {
+    const MW = ASPECTS[settings.aspect][0], MH = ASPECTS[settings.aspect][1]; ctx = mctx; mctx.setTransform(Q, 0, 0, Q, 0, 0);
+    rect(0, 0, MW, MH, C.paper); noiseOver(MW, MH);
+    const sh = Math.round(1080 * MW / 1920); const free = MH - sh; const top = Math.round(free * (MH > 1500 ? .42 : .45));
+    rect(0, 0, MW, top, C.ink); noiseOver(MW, top); rect(0, top - 8, MW, 8, C.red);
+    const br = top < 300 ? 78 : 120; let x = 44;
+    if (logoImg) { x += logoDraw(44, (br - (br - 26)) / 2, br - 26) + 18; }
+    if (LIVE) { rr(x, br / 2 - 20, 110, 40, 4, C.red); text('LIVE', x + 60, br / 2 + 12, 26, '#fff', 'center'); x += 126; }
+    const bs = top < 300 ? 30 : 38; if (settings.brand) text(settings.brand, x, br / 2 + bs * .36, bs, '#fff');
+    const ds = LIVE ? bnClock() : (settings.style === 'news' ? settings.date : ''); if (ds) text(ds, MW - 44, br / 2 + 10, top < 300 ? 22 : 28, 'rgba(255,255,255,.75)', 'right', 600);
+    // top headline: comes in line by line each time it changes
+    const head = headOf(sc); const avail = top - br - 28;
+    if (head && avail > 40) {
+      const size0 = Math.min(86, Math.max(40, avail / 2.7));
+      let { size, lines } = fitLines(head, MW - 88, size0, 34, avail, 1.22, 700);
+      const maxL = Math.max(1, Math.floor(avail / (size * 1.22))); if (lines.length > maxL) { lines = lines.slice(0, maxL); lines[maxL - 1] += '…'; }
+      const lt = LIVE ? 9 : Math.max(0, T - headStart(sc, head)), v = hash(head) % 3;
+      const y0 = br + (avail - lines.length * size * 1.22) / 2 + size * .95;
+      const bar = E(lt / .5); if (bar < 1) rect(44, y0 - size * .95 - 14, (MW - 88) * bar, 4, C.red);
+      lines.forEach((l, i) => animLine(l, 44, y0 + i * size * 1.22, size, '#fff', 'left', 700, LIVE ? 1 : E((lt - .08 - i * .14) / .42), v));
+    }
+    ctx.drawImage(sceneCv, 0, top, MW, sh); rect(0, top, MW * (total ? T / total : 0), 7, C.red); line(0, top + sh, MW, top + sh, C.ink, 4);
+    const tkH = MH > 1500 ? 78 : 60; const tkY = MH > 1500 ? MH - 250 : MH - tkH;
+    if (settings.ticker) drawTicker(0, tkY, MW, tkH, LIVE ? performance.now() / 1000 : T);
+    const by0 = top + sh + 20, by1 = (settings.ticker ? tkY : MH) - 20;
+    // the news text: whole sentences, straight on the page, centred and evenly spaced
+    if (settings.subs && !sc.isChapter && !LIVE) {
+      const c = capAt(sc, t);
+      if (c && c.s) {
+        const big = MH > 1500, ah = by1 - by0 - 40;
+        const { size, lines } = fitLines(c.s, MW - (big ? 130 : 110), big ? 60 : 46, big ? 36 : 28, ah, 1.36, 700);
+        const lh = size * 1.36, blockH = lines.length * lh, yC = (by0 + by1) / 2, y0 = yC - blockH / 2 + size * .98;
+        const v = ((sc.seed || 0) + c.i) % 3, lt = c.lt;
+        const ab = E(lt / .45), aw = 90 * ab; if (aw > 1) rect(MW / 2 - aw / 2, y0 - size - 22, aw, 6, C.red);
+        lines.forEach((l, i) => animLine(l, MW / 2, y0 + i * lh, size, C.ink, 'center', 700, E((lt - .06 - i * .12) / .38), v));
+      }
+    }
+    else if (!sc.isChapter && LIVE && by1 - by0 > 80) { mono('সর্বশেষ খবর · ' + bnClock(), MW / 2, (by0 + by1) / 2, 26, C.mid, 'center'); }
+    if (MH > 1500 && settings.ticker) ctaStrip(MW, tkY + tkH, MH - tkY - tkH, LIVE ? performance.now() / 1000 : T);
+    ctx = sctx;
+  };
+  // in the tall layout the call to action sits under the ticker, so the old pop-ups over the picture are not drawn there
+  try {
+    const _ra = renderAt;
+    renderAt = function () {
+      const tall = settings.aspect && settings.aspect !== '16:9' && ASPECTS[settings.aspect] && ASPECTS[settings.aspect][1] > 1500 && settings.ticker;
+      if (!tall) return _ra.apply(this, arguments);
+      const c0 = settings.cta; ctaReal = c0; settings.cta = false;
+      try { return _ra.apply(this, arguments); } finally { settings.cta = c0; ctaReal = null; }
+    };
+  } catch (e) { console.error('renderAt', e); }
+
+  /* ---------- 6) professional transition sounds ---------- */
+  function proSfx(type, t0) {
+    if (type === 'hit') {             // news → news / intro: airy swoosh, soft low body, light shimmer
+      noiseHit(t0, .16, .2, .42, 'bandpass', 420, 5200, .7);
+      noiseHit(t0 + .04, .1, .07, .3, 'highpass', 3200, 7000, .6);
+      tone(110, 58, t0 + .02, .006, .22, .5, 'sine');
+      tone(1568, 0, t0 + .05, .004, .035, .7, 'sine'); tone(2350, 0, t0 + .05, .004, .022, .55, 'sine');
+    } else if (type === 'whoosh') {   // scene → scene inside a story
+      noiseHit(t0, .14, .16, .3, 'bandpass', 380, 3600, .65);
+      noiseHit(t0 + .05, .08, .05, .22, 'highpass', 2600, 6200, .6);
+    } else if (type === 'soft') noiseHit(t0, .12, .08, .22, 'bandpass', 800, 2400, .8);
+    else if (type === 'pop') tone(620, 980, t0, .004, .1, .09, 'sine');
+    else if (type === 'ding') { tone(1320, 0, t0, .005, .1, .6); tone(1980, 0, t0, .005, .05, .45); }
+    else if (type === 'riser') noiseHit(t0, .7, .18, .2, 'bandpass', 260, 4200, 1.4);
+    else return false;
+    return true;
+  }
+  const _ps = playSfx;
+  window.tfSfx = function (type, t0) { if ((settings.sfxStyle || 'pro') === 'pro' && proSfx(type, t0)) return true; return false; };
+  playSfx = function (type) {
+    if (!settings.sfx) return;
+    if ((settings.sfxStyle || 'pro') !== 'pro') return _ps.apply(this, arguments);
+    ensureGraph(); const t0 = actx.currentTime + .01;
+    if (!proSfx(type, t0)) _ps.apply(this, arguments);
+  };
+  // two small choices in "মিউজিক ও সাউন্ড": the sound style; in "ডিজাইন": how often the follow / like button changes
+  function seg(id, vals, cur, on) {
+    const d = document.createElement('div'); d.id = id; d.className = 'tfSeg';
+    d.innerHTML = vals.map(([v, l]) => '<button type="button" data-v="' + v + '"' + (String(v) === String(cur) ? ' class="on"' : '') + '>' + l + '</button>').join('');
+    d.onclick = (e) => { const b = e.target.closest('button'); if (!b) return; d.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); on(b.dataset.v); };
+    return d;
+  }
+  function placeChoices() {
+    try {
+      const sv = document.getElementById('sfxVol');
+      if (sv && !document.getElementById('tfSfxStyle')) {
+        const host = sv.closest('label') || sv;
+        host.parentNode.insertBefore(seg('tfSfxStyle', [['pro', 'প্রফেশনাল'], ['classic', 'ক্লাসিক']], settings.sfxStyle || 'pro', (v) => { settings.sfxStyle = v; try { save(); } catch (e) {} try { playSfx('hit'); } catch (e) {} }), host);
+      }
+      // follow / like button under the ticker (9:16): how often it changes, or off
+      const ct = document.getElementById('setCta'), ss = document.getElementById('tfSfxStyle');
+      if ((ct || ss) && !document.getElementById('tfCtaEvery')) {
+        const cur = settings.cta === false ? 'off' : (settings.ctaEvery || 4);
+        const el = seg('tfCtaEvery', [[3, '৩ সে.'], [4, '৪ সে.'], [6, '৬ সে.'], [8, '৮ সে.'], ['off', 'বন্ধ']], cur, (v) => {
+          if (v === 'off') settings.cta = false; else { settings.cta = true; settings.ctaEvery = +v; }
+          if (ct) ct.checked = settings.cta !== false;
+          try { save(); } catch (e) {} dirty = true;
+        });
+        el.title = 'ফলো / লাইক বাটন';
+        const host = ct ? (ct.closest('label') || ct) : ss;
+        host.parentNode.insertBefore(el, host.nextSibling);
+      }
+    } catch (e) {}
+  }
+  placeChoices(); setTimeout(placeChoices, 1500); setTimeout(placeChoices, 4000);
+  { const st = document.createElement('style');
+    st.textContent = '.tfSeg{display:flex;gap:4px;margin:6px 0 8px;flex-wrap:wrap}.tfSeg button{height:28px;padding:0 12px;border-radius:7px;border:1px solid rgba(255,255,255,.14);background:transparent;color:inherit;font:inherit;font-size:12.5px;font-weight:600;cursor:pointer;opacity:.8}.tfSeg button.on{background:#E5391B;border-color:#E5391B;color:#fff;opacity:1}';
+    document.head.appendChild(st); }
+
+  /* ---------- 7) AI writing: every scene is one complete sentence (the video is read without sound too) ---------- */
+  try {
+    const _bp = buildScriptPrompt;
+    buildScriptPrompt = function () {
+      const p = _bp.apply(this, arguments);
+      return String(p).replace('RULES:', 'RULES:\n- ON-SCREEN TEXT: every scene line is shown on screen, and many people watch WITHOUT sound. Each scene must be ONE complete, self-contained Bangla sentence that says who / where / what happened (and the result if known) — never a half sentence or a phrase that only makes sense with the next scene. Wrong: "জামালপুরের সরিষাবাড়ীতে দাঁড়িয়ে থাকা যমুনা". Right: "জামালপুরের সরিষাবাড়ীতে দাঁড়িয়ে থাকা যমুনা এক্সপ্রেস ট্রেনে আগুন দেওয়া হয়েছে।" Read in order, the scene lines alone must tell the whole story.');
+    };
+  } catch (e) {}
+
+  try { dirty = true; } catch (e) {}
+})();
+
+/* Phone screens: same clean look and the same editors as the Windows app (TF News Studio desktop 1.7.58).
+   - no descriptions / sub-headings under buttons and options; smaller buttons
+   - "থাম্বনেইল" and "ছবি / ভিডিও" buttons on the preview: big + small thumbnail stories (picture, text, which one is big,
+     order) and several pictures / video clips for each news */
+(function () {
+  if (window.__tfMobUi) return; window.__tfMobUi = 1;
+  const D = document, $ = (s) => D.querySelector(s);
+  const bn = (x) => String(x).replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[d]);
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  let tt = null;
+  const say = (m) => { let t = $('#tfMobToast'); if (!t) { t = D.createElement('div'); t.id = 'tfMobToast'; D.body.appendChild(t); } t.textContent = String(m || '').replace(/^[✔✓\s]+/, ''); t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 2400); };
+  const idle = () => new Promise((r) => setTimeout(r, 16));
+
+  /* ---------- 1) clean, compact screens ---------- */
+  const st = D.createElement('style');
+  st.textContent = [
+    // home: two small buttons instead of big cards, no sub-lines
+    '#s-home .hero span,#s-home .cta small,#s-home .scroll>p.hint{display:none!important}',
+    '#s-home .cta{padding:10px 14px!important;border-radius:14px!important;gap:12px!important;min-height:0!important;margin-top:10px!important}',
+    '#s-home .cta .c{width:34px!important;height:34px!important;min-width:34px!important}#s-home .cta .c svg{width:18px!important;height:18px!important}',
+    '#s-home .cta b{font-size:15px!important}',
+    // every screen: no explanation lines under options, steps and size buttons
+    '.screen .row .lab small:not([id]),.screen .wrstep small,.screen p.hint:not([id]),.screen [data-for] small,.screen .sizes small,.screen button[data-v] small{display:none!important}',
+    '.screen .wrstep{padding:6px 0!important;gap:8px!important}',
+    '#wrMode button>*:not(b),.segc button small{display:none!important}#wrMode button{min-height:44px!important}',
+    // smaller buttons inside the screens (the bottom action keeps its place)
+    '.screen .scroll .btn{min-height:42px!important;font-size:14.5px!important;border-radius:21px!important}',
+    '.screen .scroll .btn.sm{min-height:36px!important;font-size:13.5px!important}',
+    '.screen .bottom .btn{min-height:48px!important;font-size:15.5px!important}',
+    '#tfMobToast{position:fixed;left:50%;bottom:96px;transform:translate(-50%,20px);opacity:0;background:#16181D;color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;z-index:300;transition:.2s;pointer-events:none;max-width:88vw;text-align:center}',
+    '#tfMobToast.on{opacity:1;transform:translate(-50%,0)}',
+    // preview: two small edit buttons over the picture (always visible on a phone)
+    '#tfPvBtns{position:absolute;top:8px;right:8px;display:flex;gap:6px;z-index:5}',
+    '#tfPvBtns button{height:30px;padding:0 11px;border-radius:15px;border:0;background:rgba(10,12,18,.78);color:#fff;font:inherit;font-size:12.5px;font-weight:700}',
+    // dialogs (bottom sheet style)
+    '.tfDlg{position:fixed;inset:0;z-index:250;background:rgba(5,6,9,.55);display:flex;align-items:flex-end;justify-content:center}',
+    '.tfDlg .bx{width:100%;max-width:560px;max-height:88vh;overflow:auto;background:#fff;color:#16181D;border-radius:20px 20px 0 0;padding:14px 16px calc(16px + env(safe-area-inset-bottom))}',
+    '.tfDlg .hd{display:flex;align-items:center;gap:10px;margin-bottom:10px}.tfDlg .hd b{font-size:17px;flex:1}',
+    '.tfDlg .x{border:0;background:#F1F2F4;width:34px;height:34px;border-radius:50%;font-size:20px;line-height:1}',
+    '.tfDlg button.s{height:34px;padding:0 12px;border-radius:17px;border:1px solid #DADDE3;background:#fff;color:#16181D;font:inherit;font-size:13px;font-weight:700;white-space:nowrap}',
+    '.tfDlg button.s.p{background:var(--ac,#E5391B);border-color:var(--ac,#E5391B);color:#fff}',
+    '.tfDlg input[type=text],.tfDlg select{width:100%;height:40px;border-radius:12px;border:1px solid #DADDE3;background:#fff;color:#16181D;font:inherit;font-size:14px;padding:0 12px}',
+    '.tfThBig{display:flex;flex-direction:column;gap:8px;padding:10px;border:1px solid #E6E8EC;border-radius:14px;margin-bottom:10px}',
+    '.tfThBig canvas{width:100%;border-radius:10px;background:#EEF0F3}.tfThRow canvas{width:100%;border-radius:8px;background:#EEF0F3}',
+    '.tfThBig .r,.tfThRow .r{display:flex;gap:6px;flex-wrap:wrap;align-items:center}',
+    '.tfThRow{display:grid;grid-template-columns:96px 1fr;gap:10px;align-items:center;padding:8px;border:1px solid #E6E8EC;border-radius:14px;margin-bottom:8px}',
+    '.tfThRow .f,.tfThBig .f{display:flex;flex-direction:column;gap:6px}',
+    '.tfMedGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:10px 0}',
+    '.tfMedGrid .m{position:relative;aspect-ratio:16/10;border-radius:9px;overflow:hidden;background:#EEF0F3}',
+    '.tfMedGrid .m img,.tfMedGrid .m video{width:100%;height:100%;object-fit:cover;display:block}',
+    '.tfMedGrid .m .k{position:absolute;left:4px;bottom:4px;font-size:10.5px;font-weight:700;background:rgba(0,0,0,.6);color:#fff;padding:0 6px;border-radius:5px}',
+    '.tfMedGrid .m button{position:absolute;top:3px;right:3px;width:24px;height:24px;border-radius:50%;border:0;background:rgba(0,0,0,.65);color:#fff;font-size:14px;line-height:1}',
+    '.tfMedGrid .add{border:1px dashed #C9CDD4;border-radius:9px;aspect-ratio:16/10;background:transparent;color:#5B6270;font:inherit;font-size:12.5px;font-weight:700}'
+  ].join('');
+  D.head.appendChild(st);
+
+  /* ---------- helpers ---------- */
+  async function shrinkImage(f) {
+    try {
+      if (!/^image\/(jpeg|png|webp|bmp)$/.test(f.type || '')) return f;
+      const bm = await createImageBitmap(f); const m = Math.max(bm.width, bm.height);
+      if (m <= 1600 && f.size < 2 * 1024 * 1024) { bm.close && bm.close(); return f; }
+      const k = Math.min(1, 1600 / m), c = D.createElement('canvas'); c.width = Math.round(bm.width * k); c.height = Math.round(bm.height * k);
+      c.getContext('2d').drawImage(bm, 0, 0, c.width, c.height); bm.close && bm.close();
+      const b = await new Promise((r) => c.toBlob(r, 'image/jpeg', .9));
+      return b ? new File([b], String(f.name || 'photo').replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg' }) : f;
+    } catch (e) { return f; }
+  }
+  async function addMedia(files, group) {
+    const list = [...files].filter((f) => /^(image|video)\//.test(f.type || '') || /\.(jpe?g|png|webp|mp4|webm|mov|m4v)$/i.test(f.name || ''));
+    let n = 0;
+    for (const f of list) {   // one at a time, so the phone never freezes
+      say('যোগ হচ্ছে ' + bn(n + 1) + '/' + bn(list.length) + '…');
+      const g = /^video\//.test(f.type || '') || /\.(mp4|webm|mov|m4v)$/i.test(f.name || '') ? f : await shrinkImage(f);
+      const before = GALLERY.length;
+      try { await addGalleryFiles([g], { group: group || '', query: '', credit: '' }); } catch (e) {}
+      if (GALLERY.length > before) n++;
+      await idle();
+    }
+    if (n && scenes.length) { try { build(true); } catch (e) {} }
+    try { dirty = true; } catch (e) {}
+    say(n ? bn(n) + 'টি যোগ হয়েছে' : 'ফাইলটি খোলা যায়নি');
+    return n;
+  }
+  const pickFiles = (accept, multi) => new Promise((res) => {
+    const i = D.createElement('input'); i.type = 'file'; i.accept = accept; i.multiple = !!multi; i.style.display = 'none';
+    i.onchange = () => { res([...i.files]); i.remove(); }; D.body.appendChild(i); i.click();
+  });
+  function dialog(id, title) {
+    const old = D.getElementById(id); if (old) old.remove();
+    const ov = D.createElement('div'); ov.id = id; ov.className = 'tfDlg';
+    ov.innerHTML = '<div class="bx" role="dialog" aria-label="' + esc(title) + '"><div class="hd"><b>' + esc(title) + '</b><button class="x" data-a="close" aria-label="বন্ধ">×</button></div><div class="bd"></div></div>';
+    const close = () => ov.remove();
+    ov.addEventListener('click', (e) => { if (e.target === ov) close(); });
+    ov.querySelector('[data-a=close]').onclick = close;
+    D.body.appendChild(ov);
+    return { ov, bd: ov.querySelector('.bd'), close };
+  }
+  function drawPic(c, im, w, h) {
+    c.width = w; c.height = h; const g = c.getContext('2d'); g.fillStyle = '#E3E6EB'; g.fillRect(0, 0, w, h);
+    if (!im) return; const iw = im.naturalWidth || im.videoWidth || im.width, ih = im.naturalHeight || im.videoHeight || im.height; if (!iw || !ih) return;
+    const s = Math.max(w / iw, h / ih); g.drawImage(im, (w - iw * s) / 2, (h - ih * s) / 2, iw * s, ih * s);
+  }
+  const refreshTh = () => { try { window.tfThRedraw && window.tfThRedraw(); } catch (e) {} try { dirty = true; } catch (e) {} try { save(); } catch (e) {} };
+
+  /* ---------- 2) thumbnail editor ---------- */
+  function thumbEditor() {
+    if (!scenes.length) { say('আগে দৃশ্য বানান'); return; }
+    const { bd } = dialog('tfThEd', 'থাম্বনেইল');
+    const paint = () => {
+      const d = window.tfThData(), stz = window.tfThStories(), TH = settings.th || {};
+      const others = (d.order || []).map((n) => stz.find((x) => x.n === n)).filter(Boolean).slice(0, 3);
+      const opt = (sel) => stz.map((x) => '<option value="' + x.n + '"' + (x.n === sel ? ' selected' : '') + '>' + bn(x.n) + '. ' + esc((x.line || x.text || '').slice(0, 44)) + '</option>').join('');
+      bd.innerHTML = '<div class="tfThBig"><canvas data-pic="' + d.mainIdx + '"></canvas><div class="f">'
+        + (stz.length > 1 ? '<select data-a="main">' + opt(d.mainIdx) + '</select>' : '')
+        + '<input type="text" data-a="title" placeholder="বড় শিরোনাম" value="' + esc(TH.title || '') + '">'
+        + '<div class="r"><button class="s p" data-a="pic" data-n="' + d.mainIdx + '">ছবি বদলান</button><button class="s" data-a="nopic" data-n="' + d.mainIdx + '">আগের ছবি</button></div></div></div>'
+        + others.map((x, i) => '<div class="tfThRow"><canvas data-pic="' + x.n + '"></canvas><div class="f">'
+          + '<input type="text" data-a="txt" data-n="' + x.n + '" placeholder="লেখা" value="' + esc(((TH.txt || {})[x.n]) || d.items[i] || '') + '">'
+          + '<div class="r"><button class="s" data-a="pic" data-n="' + x.n + '">ছবি</button><button class="s" data-a="big" data-n="' + x.n + '">বড় করুন</button><button class="s" data-a="up" data-n="' + x.n + '">↑</button><button class="s" data-a="down" data-n="' + x.n + '">↓</button></div></div></div>').join('');
+      drawPic(bd.querySelector('.tfThBig canvas'), d.main, 640, 360);
+      bd.querySelectorAll('.tfThRow canvas').forEach((c, i) => drawPic(c, d.itemPics[i], 192, 120));
+    };
+    const changePic = async (n) => { const [f] = await pickFiles('image/*', false); if (!f) return; try { await window.thSetPic(n, await shrinkImage(f)); } catch (e) { say('ছবিটি খোলা যায়নি'); return; } refreshTh(); paint(); };
+    bd.addEventListener('click', async (e) => {
+      const c = e.target.closest('canvas[data-pic]'); if (c) return changePic(+c.dataset.pic);
+      const b = e.target.closest('button[data-a]'); if (!b) return; const a = b.dataset.a, n = +b.dataset.n;
+      if (a === 'pic') return changePic(n);
+      if (a === 'nopic') { try { await window.thSetPic(n, null); } catch (x) {} refreshTh(); paint(); return; }
+      if (a === 'big') { window.tfThSet('mainIdx', n); refreshTh(); paint(); return; }
+      if (a === 'up' || a === 'down') { const d = window.tfThData(), ord = (d.order || []).slice(), i = ord.indexOf(n), j = i + (a === 'up' ? -1 : 1); if (i >= 0 && j >= 0 && j < ord.length) { [ord[i], ord[j]] = [ord[j], ord[i]]; window.tfThSet('order', ord); } refreshTh(); paint(); }
+    });
+    bd.addEventListener('change', (e) => { const s = e.target.closest('select[data-a=main]'); if (s) { window.tfThSet('mainIdx', +s.value); refreshTh(); paint(); } });
+    let tmr = null;
+    bd.addEventListener('input', (e) => {
+      const i = e.target; clearTimeout(tmr);
+      tmr = setTimeout(() => {
+        if (i.dataset.a === 'title') window.tfThSet('title', i.value);
+        else if (i.dataset.a === 'txt') { const o = Object.assign({}, (settings.th && settings.th.txt) || {}); o[i.dataset.n] = i.value; window.tfThSet('txt', o); }
+        refreshTh(); const d = window.tfThData(); drawPic(bd.querySelector('.tfThBig canvas'), d.main, 640, 360);
+      }, 250);
+    });
+    paint();
+  }
+  window.tfThumbEditor = thumbEditor;
+
+  /* ---------- 3) pictures and video clips of one news ---------- */
+  function newsList() {
+    const G = settings.newsGroups || [];
+    const ch = scenes.filter((s) => s.isChapter && !s.special && !(typeof isHeadSc === 'function' && isHeadSc(s)));
+    if (!G.length) return [{ gid: '', title: String((ch[0] && ch[0].text) || 'এই খবর').replace(/[*#]/g, '') }];
+    return G.map((gid, i) => ({ gid, title: String((ch[i] && ch[i].text) || ('খবর ' + bn(i + 1))).replace(/[*#]/g, '') }));
+  }
+  function currentNews() { try { const sc = scenes[sceneAt(T)]; if (!sc) return 0; if (sc.headBlock && !sc.isChapter && sc.headIdx) return Math.max(0, sc.headIdx - 1); return Math.max(0, (sc.chIdx || 1) - 1); } catch (e) { return 0; } }
+  function mediaEditor(idx) {
+    const L = newsList(); let k = Math.min(L.length - 1, Math.max(0, idx == null ? currentNews() : idx));
+    const { bd } = dialog('tfMed', 'ছবি ও ভিডিও');
+    const mine = () => GALLERY.map((g, i) => ({ g, i })).filter(({ g }) => (L[k].gid ? g.group === L[k].gid : !g.group || !(settings.newsGroups || []).includes(g.group)));
+    const paint = () => {
+      bd.innerHTML = (L.length > 1 ? '<select data-a="news">' + L.map((x, i) => '<option value="' + i + '"' + (i === k ? ' selected' : '') + '>' + bn(i + 1) + '. ' + esc(x.title.slice(0, 60)) + '</option>').join('') + '</select>' : '')
+        + '<div class="tfMedGrid">' + mine().map(({ g, i }) => '<div class="m">' + (g.kind === 'video' ? '<video muted preload="metadata" src="' + esc(g.img && g.img.src) + '"></video><span class="k">ভিডিও</span>' : '<img loading="lazy" src="' + esc(g.img && g.img.src) + '" alt="">') + '<button data-rm="' + i + '">×</button></div>').join('')
+        + '<button class="add" data-a="add">+ ছবি / ভিডিও</button></div>';
+    };
+    bd.addEventListener('change', (e) => { const s = e.target.closest('select[data-a=news]'); if (s) { k = +s.value; paint(); } });
+    bd.addEventListener('click', async (e) => {
+      const rm = e.target.closest('[data-rm]');
+      if (rm) { const i = +rm.dataset.rm; if (GALLERY[i]) { GALLERY.splice(i, 1); await saveGallery(); try { renderGallery(); } catch (x) {} if (scenes.length) { try { build(true); } catch (x) {} } paint(); } return; }
+      if (e.target.closest('[data-a=add]')) { const fs = await pickFiles('image/*,video/*', true); if (fs.length) { await addMedia(fs, L[k].gid); paint(); } }
+    });
+    paint();
+  }
+  window.tfMediaEditor = mediaEditor;
+
+  /* ---------- 4) buttons on the preview ---------- */
+  function placePvBtns() {
+    const host = cv && cv.parentNode; if (!host || $('#tfPvBtns')) return;
+    if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
+    const b = D.createElement('div'); b.id = 'tfPvBtns';
+    b.innerHTML = '<button type="button" data-a="th">থাম্বনেইল</button><button type="button" data-a="med">ছবি / ভিডিও</button>';
+    b.addEventListener('click', (e) => { const x = e.target.closest('[data-a]'); if (!x) return; e.stopPropagation(); e.preventDefault(); if (x.dataset.a === 'th') thumbEditor(); else mediaEditor(); });
+    host.appendChild(b);
+  }
+  placePvBtns(); setTimeout(placePvBtns, 1500);
+})();
+
+try{if(scenes.length)build(true);}catch(e){}
+</script>
+<!-- ===== /TF PARITY ===== -->
 </body>
 </html>
