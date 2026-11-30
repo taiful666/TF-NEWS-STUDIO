@@ -3698,17 +3698,29 @@ const TCOL={red:{ac:'#E5391B',hl:'#FFD400',bt:'#fff'},yellow:{ac:'#FFD400',hl:'#
 const clean=s=>String(s||'').replace(/[*#]/g,'').replace(/\s+/g,' ').trim();
 function newsKey(){const ch=scenes.find(s=>s.isChapter&&!s.special&&!isHeadSc(s));const c=scenes.find(s=>!s.special&&!s.isChapter);return clean((ch&&ch.text)||(c&&c.text)||'').slice(0,80);}
 function thBgOk(){return TH_.bg!=='auto'&&THBG&&TH_.bgFor===newsKey();}
-function thData(){const ch=scenes.filter(s=>s.isChapter&&!s.special&&!isHeadSc(s));const content=scenes.filter(s=>!s.special&&!s.isChapter);
-  const ai=(TH_.ai&&TH_.ai.key===newsKey())?TH_.ai:null;
-  const head=clean(TH_.title)||clean(ai&&ai.main)||clean(ch[0]&&ch[0].text)||clean(content[0]&&(content[0].hl||content[0].text))||clean(settings.brand)||'আজকের খবর';
-  const pics=[];const groups=ch.length?ch.map((c,k)=>scenes.filter(s=>!s.special&&!s.isChapter&&(s.chIdx||1)===k+1)):[content];
+function thStories(){const ch=scenes.filter(s=>s.isChapter&&!s.special&&!isHeadSc(s));const content=scenes.filter(s=>!s.special&&!s.isChapter);
+  const groups=ch.length?ch.map((c,k)=>({c,sc:scenes.filter(s=>!s.special&&!s.isChapter&&(s.chIdx||1)===k+1)})):[{c:null,sc:content}];
   const picFor=g=>{for(const s of g){let im=null;try{im=scImg(s)||groupPhoto(s);}catch(e){}if(im&&(im.naturalWidth||im.videoWidth))return im;}return null;};
-  groups.forEach(g=>pics.push(picFor(g)));
-  if(!pics.some(Boolean))GALLERY.forEach(g=>{if(g.kind!=='video'&&pics.length<4&&!pics.includes(g.img))pics.push(g.img);});
-  let hl='';if(!TH_.title){const src=(ai&&ai.hl)||((String((ch[0]&&ch[0].raw)||'').match(/\*([^*]+)\*/)||[])[1]);if(src)hl=clean(src);}
-  const items=ch.slice(1,4).map((c,i)=>clean((ai&&ai.items&&ai.items[i])||shortText(clean(c.text),26)));
+  return groups.map((g,k)=>({n:k+1,text:clean((g.c&&g.c.text)||(g.sc[0]&&(g.sc[0].hl||g.sc[0].text))||''),raw:String((g.c&&g.c.raw)||''),pic:picFor(g.sc)}));}
+function thAiLine(ai,n,isMain){if(!ai)return'';
+  if(ai.lines&&ai.lines[n])return clean(ai.lines[n]);
+  const am=+ai.mainIdx||1;                       // old format: "main" belongs to story mainIdx (default 1), items = the other stories in order
+  if(isMain&&n===am)return clean(ai.main||'');
+  if(Array.isArray(ai.items)){const others=[];for(let i=1;i<=20;i++)if(i!==am)others.push(i);const k=others.indexOf(n);if(k>=0&&ai.items[k]){const it=ai.items[k];return clean(typeof it==='object'?(it.t||it.text||''):it);}}
+  return '';}
+function thData(){const st=thStories();
+  const ai=(TH_.ai&&TH_.ai.key===newsKey())?TH_.ai:null;
+  // the big story: chosen by the user, else the one AI picked, else story 1 — its OWN photo always goes with it
+  let mi=+TH_.mainIdx||(ai&&+ai.mainIdx)||1;if(mi<1||mi>st.length)mi=1;const M=st[mi-1]||{n:1,text:'',raw:'',pic:null};
+  const others=st.filter(x=>x.n!==mi);
+  const head=clean(TH_.title)||thAiLine(ai,mi,true)||M.text||clean(settings.brand)||'আজকের খবর';
+  let hl='';if(!TH_.title){const src=(ai&&ai.hl&&(+ai.mainIdx||1)===mi&&ai.hl)||((M.raw.match(/\*([^*]+)\*/)||[])[1]);if(src)hl=clean(src);}
+  const items=others.slice(0,3).map(x=>thAiLine(ai,x.n,false)||shortText(x.text,26));
+  const itemPics=others.slice(0,3).map(x=>x.pic);   // index i of items and itemPics is the SAME story
+  let main=M.pic;
+  if(!main&&!(settings.newsGroups||[]).length&&st.length<=1)GALLERY.some(g=>{if(g.kind!=='video'&&g.img){main=g.img;return true;}return false;}); // single manual story only
   const tag=clean(TH_.badge)||clean(ai&&ai.tag)||'ব্রেকিং নিউজ';
-  return{head,hl,tag,count:Math.max(ch.length,1),items,itemPics:pics.slice(1,4),main:pics[0]||pics.find(Boolean)||null};}
+  return{head,hl,tag,count:Math.max(st.length,1),items,itemPics,main,mainIdx:mi,stories:st};}
 function cover(c,im,x,y,w,h,zoom=1){const iw=im.naturalWidth||im.videoWidth||im.width,ih=im.naturalHeight||im.videoHeight||im.height;if(!iw||!ih)return;const s=Math.max(w/iw,h/ih)*zoom;const dw=iw*s,dh=ih*s;c.drawImage(im,x+(w-dw)/2,y+(h-dh)/2,dw,dh);}
 function wrapT(c,text,maxW,size,maxLines){c.font=`800 ${size}px ${FONT}`;const words=text.split(' ');const lines=[];let cur='';for(const w of words){const t=cur?cur+' '+w:w;if(c.measureText(t).width>maxW&&cur){lines.push(cur);cur=w;}else cur=t;}if(cur)lines.push(cur);return lines.length<=maxLines?lines:null;}
 function fitHead(c,text,maxW,maxH,big,maxLines){for(let s=big;s>=26;s-=4){const L=wrapT(c,text,maxW,s,maxLines);if(L&&L.length*s*1.2<=maxH)return{L,s};}const L=wrapT(c,text,maxW,26,99)||[text];return{L:L.slice(0,maxLines),s:26};}
@@ -3773,6 +3785,7 @@ thc.innerHTML=`<div class="thprev"><canvas id="thCv" width="1280" height="720"><
  <label style="grid-column:1/-1">বড় শিরোনাম (খালি রাখলে প্রথম খবরের শিরোনাম)<input id="thTitle" placeholder="যেমন: অতিরিক্ত ডিআইজি বরখাস্ত"></label>
  <label style="grid-column:1/-1">নিচের ছোট লেখা (খালি রাখলে "+ আরও ...টি খবর")<input id="thSub"></label>
  <label>উপরের লাল লেবেল<input id="thBadge"></label>
+ <label>থাম্বনেইলের বড় খবর<select id="thMain"><option value="0">অটো</option></select></label>
  <label>ধরন<select id="thLayout"><option value="auto">অটো (কয়েকটা খবর হলে বুলেটিন)</option><option value="bulletin">বুলেটিন — মূল খবর বড়, বাকি খবর নিচে</option><option value="single">শুধু একটা খবর</option></select></label>
  <label>রং<select id="thColor"><option value="red">লাল + হলুদ</option><option value="yellow">হলুদ</option><option value="blue">নীল</option><option value="green">সবুজ</option></select></label>
  <label>পেছনের ছবি<select id="thBg"><option value="auto">অটো — খবরের ছবি</option><option value="frame">প্রিভিউর একটা ফ্রেম</option><option value="own">নিজের ছবি</option></select></label>
@@ -3788,6 +3801,8 @@ function thDraw(){if(!thCv||paneEl.thumb.classList.contains('hidden'))return;con
 window.tfThumb=thDraw;
 const bindTh=(id,key,ev='input',chk)=>{const e=$('#'+id);if(chk)e.checked=TH_[key]!==false;else e.value=TH_[key]==null?'':TH_[key];e.addEventListener(ev,()=>{TH_[key]=chk?e.checked:e.value;save();thDraw();if(key==='pos'){relayout(true);}dirty=true;});};
 if(!TH_.layout)TH_.layout='auto';bindTh('thLayout','layout','change');bindTh('thTitle','title');bindTh('thSub','sub');bindTh('thBadge','badge');bindTh('thColor','color','change');bindTh('thBg','bg','change');bindTh('thPos','pos','change');bindTh('thText','text','change',true);
+{const sel=$('#thMain');const fill=()=>{if(!sel)return;let st=[];try{st=thStories();}catch(e){}const cur=String(+TH_.mainIdx||0);sel.innerHTML='<option value="0">অটো</option>'+st.map(x=>'<option value="'+x.n+'">'+toBn(x.n)+'. '+shortText(x.text||'',40).replace(/[<>&]/g,'')+(x.pic?'':' (ছবি নেই)')+'</option>').join('');sel.value=st.some(x=>String(x.n)===cur)?cur:'0';};
+  if(sel){sel.addEventListener('focus',fill);sel.addEventListener('mousedown',fill);sel.addEventListener('change',()=>{TH_.mainIdx=+sel.value||0;TH_.title='';const ti=$('#thTitle');if(ti)ti.value='';save();thDraw();dirty=true;});setTimeout(fill,800);window.tfThMainFill=fill;}}
 $('#thBg').addEventListener('change',()=>{if(TH_.bg==='own'&&!THBG)$('#thFile').click();if(TH_.bg==='frame'&&!THBG)grab();});
 async function setBg(blob){if(!blob)return;await IDB.set('thBg',blob);THBG=await blobImg(blob);TH_.bgFor=newsKey();save();thDraw();dirty=true;}
 async function clearBg(){await IDB.set('thBg',null);THBG=null;TH_.bg='auto';TH_.bgFor='';const s=$('#thBg');if(s)s.value='auto';save();thDraw();dirty=true;}
@@ -4063,8 +4078,9 @@ async function aiThumb(){if(!scenes.length){alert('আগে স্ক্রি�
   const prompt=`You write YouTube thumbnail text for the Bangladeshi news channel "${settings.brand||''}" (use only this channel name if a channel is mentioned). Make people want to click, like the best Bangladeshi TV channels do — but stay 100% faithful to the facts (no fake or misleading claims).
 Stories in this video (in order):
 ${groups.map((g,i)=>`${i+1}. ${g[0]} — ${g[1].slice(0,300)}`).join('\n')}
+Each line must describe ONLY its own story (never mix facts of two stories).
 Reply with ONLY JSON:
-{"main":"<the single most clickable story in 2-5 strong Bangla words>","hl":"<1-2 words of main to colour yellow>","tag":"<1-2 word label: ব্রেকিং / বড় খবর / আজকের খবর / চাঞ্চল্যকর>","items":["<2-4 word punchy Bangla line for story 2>","<story 3>","<story 4>"]}`;
+{"mainIdx":<number of the single most clickable story>,"main":"<that story in 2-5 strong Bangla words>","hl":"<1-2 words of main to colour yellow>","tag":"<1-2 word label: ব্রেকিং / বড় খবর / আজকের খবর / চাঞ্চল্যকর>","lines":{"1":"<2-4 word punchy Bangla line for story 1>","2":"<story 2>","3":"<…one entry for every story number>"}}`;
   const b=$('#thAI');b.disabled=true;thSay('AI থাম্বনেইলের লেখা বানাচ্ছে…');
   try{const r=await callAI(prompt);const j=parseJSONLoose(r.txt);if(!j||!j.main)throw new Error('AI ঠিকমতো উত্তর দেয়নি, আবার চেষ্টা করুন');TH_.ai=Object.assign({},j,{key:newsKey()});TH_.title='';$('#thTitle').value='';save();thDraw();dirty=true;thSay('✔ নতুন লেখা বসানো হয়েছে।'+(r.cost?' '+costTxt(r.cost):''),true);}
   catch(e){thSay('✖ '+(e&&e.message||e));}b.disabled=false;}
@@ -4073,7 +4089,7 @@ async function netAuto(){if(!settings.netAuto||!scenes.length)return;  const k=n
 $('#build').addEventListener('click',()=>setTimeout(netAuto,400));window.tfNetAuto=()=>netAuto();
 {const _ad=aiDoAll;aiDoAll=async function(){await _ad.apply(this,arguments);setTimeout(netAuto,300);};$('#aiAll').onclick=()=>aiDoAll();}
 // ---------- new project = clean thumbnail too ----------
-{const _fs3=freshStart;freshStart=async function(){await _fs3.apply(this,arguments);try{await clearBg();}catch(e){}TH_.title='';TH_.sub='';TH_.ai=null;['thTitle','thSub'].forEach(id=>{const e=$('#'+id);if(e)e.value='';});settings.netFor='';save();thDraw();};
+{const _fs3=freshStart;freshStart=async function(){await _fs3.apply(this,arguments);try{await clearBg();}catch(e){}TH_.title='';TH_.sub='';TH_.ai=null;TH_.mainIdx=0;['thTitle','thSub'].forEach(id=>{const e=$('#'+id);if(e)e.value='';});settings.netFor='';save();thDraw();};
   D.querySelectorAll('.freshStart').forEach(b=>b.onclick=()=>freshStart());}
 showPane((()=>{try{return localStorage.getItem('tfx_pane')||'news';}catch(e){return'news';}})());
 
@@ -4121,7 +4137,7 @@ window.tfSpeakText=tfSpeakText;
   • Numbers stay as Bangla digits with their unit (e.g. ৮৫ জন, ২৫ শতাংশ, ২০২৬ সালে) — the app shows them on screen as charts and itself reads them out in words.
   • Short, clear spoken sentences (max ~20 words) that sound natural for a Bangladeshi TV news reader.
 - Be brief: the reader pays per character. Keep the main news and the key facts only.`);
-  p=p.replace('"ticker":["...","..."]','"ticker":["...","..."],"thumb":{"main":"<2-5 word Bangla thumbnail headline for the most clickable story>","hl":"<1-2 words of main to colour yellow>","tag":"<1-2 word label, e.g. ব্রেকিং / বড় খবর / আজকের খবর>","items":["<2-4 word punchy line for story 2>","<... story 3>","<... story 4>"]}');
+  p=p.replace('"ticker":["...","..."]','"ticker":["...","..."],"thumb":{"mainIdx":<number of the most clickable story, counting the # stories from 1>,"main":"<2-5 word Bangla thumbnail headline for THAT story only>","hl":"<1-2 words of main to colour yellow>","tag":"<1-2 word label, e.g. ব্রেকিং / বড় খবর / আজকের খবর>","lines":{"1":"<2-4 word punchy line for story 1 only>","2":"<story 2 only>","3":"<one entry per story>"}}');
   p=p.replace('- Also write 4-8 short ticker headlines','- Also write THUMBNAIL text like a top Bangladeshi TV channel YouTube thumbnail: "main" = the single most clickable story in 2-5 strong words (emotion, conflict, numbers, names people know); "items" = one 2-4 word line for each other story, in order. Punchy but 100% faithful to the facts — no fake claims, no misleading clickbait.\n- Also write 4-8 short ticker headlines');
   return p;};}
 {const s=document.querySelector('#len option[value="auto"]');if(s)s.textContent='অটো — শুধু মূল খবর (সংক্ষেপে)';}
