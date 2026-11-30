@@ -5507,5 +5507,284 @@ D.addEventListener('click',()=>setTimeout(voiceTidy,400),true);D.addEventListene
 setInterval(()=>{if($('#s-voice.on'))voiceTidy();},1500);
 })();
 </script>
+<script id="tfSimple">
+/* TF News Studio mobile — simple phone screens:
+   ‹ › step buttons on the top bar · size as one small drop-down · one tool bar on the preview (size, timeline, scenes, presenter, thumbnail, photos)
+   timeline folded away until asked for · voice step = "voice or not" only, every key/voice setting lives in Settings
+   channel name + logo only in Settings · Gemini copy/paste without long steps · news basket fits the screen */
+(function(){'use strict';
+if(typeof LIVE!=='undefined'&&LIVE)return;
+const D=document,$=s=>D.querySelector(s),$$=s=>[...D.querySelectorAll(s)];
+const bn=n=>String(n).replace(/\d/g,d=>'০১২৩৪৫৬৭৮৯'[d]);
+const LSg=(k,d)=>{try{const v=localStorage.getItem(k);return v==null?d:v;}catch(e){return d;}};
+const LSs=(k,v)=>{try{localStorage.setItem(k,v);}catch(e){}};
+const svg=p=>`<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
+const IC={
+  ratio:'<rect x="3" y="6" width="11" height="12" rx="2"/><rect x="16" y="3" width="5" height="9" rx="1.5"/>',
+  tl:'<path d="M3 6h18M3 12h18M3 18h18"/><path d="M8 3v6M15 9v6M11 15v6"/>',
+  sc:'<rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/>',
+  ppl:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>',
+  th:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 15h6M7 11h10"/>',
+  ph:'<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 8"/>',
+  l:'<path d="m15 18-6-6 6-6"/>',r:'<path d="m9 18 6-6-6-6"/>'};
+const st=D.createElement('style');st.textContent=`
+/* ‹ › around the step bar */
+.prog.tsN{display:flex;align-items:center;gap:8px;padding:0 12px 10px}
+.prog.tsN>.tsMid{flex:1;min-width:0}
+.prog.tsN .bars span{cursor:pointer;height:5px}
+.tsStep{width:36px;height:36px;border-radius:18px;border:1px solid var(--bd);background:var(--surf);color:var(--tx);display:flex;align-items:center;justify-content:center;padding:0;flex-shrink:0}
+.tsStep:active{background:#F3EFE8}.tsStep:disabled{opacity:.3}
+/* tool bar */
+.tsBar{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;margin:2px 0 12px}
+.tsBar button{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;height:54px;border:1px solid var(--bd);background:var(--surf);border-radius:14px;font:inherit;font-size:10.5px;font-weight:600;color:var(--tx);padding:0 1px;white-space:nowrap;overflow:hidden;letter-spacing:-.1px}
+.tsBar button span{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.tsBar button.on{background:var(--acs);border-color:#F2C2B5;color:var(--ac)}
+.tsBar button:active{filter:brightness(.95)}
+/* size menu */
+.tsMenu{position:fixed;inset:0;z-index:70;background:rgba(17,18,22,.35);display:flex;align-items:flex-end}
+.tsMenu .mb{background:var(--bg);width:100%;border-radius:22px 22px 0 0;padding:10px 14px calc(16px + env(safe-area-inset-bottom));animation:up .2s ease-out}
+.tsMenu .grab{width:40px;height:4px;border-radius:2px;background:#D8D2C8;margin:0 auto 10px}
+.tsMenu h3{margin:0 4px 10px;font-size:15px;font-weight:600}
+.tsMenu .g{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.tsMenu .g button{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:4px;height:74px;border:1.5px solid var(--bd);background:var(--surf);border-radius:14px;font:inherit;color:var(--tx);padding:6px 2px}
+.tsMenu .g button.on{border-color:var(--ac);background:var(--acs);color:var(--ac)}
+.tsMenu .g .rs{border:2px solid currentColor;border-radius:3px;margin:auto 0 0;opacity:.8}
+.tsMenu .g.tsLenG{grid-template-columns:repeat(3,minmax(0,1fr))}.tsMenu .g.tsLenG button{height:58px;justify-content:center}.tsMenu .g b{font-size:13.5px}.tsMenu .g small{font-size:10.5px;color:var(--t2)}
+.tsRatioBtn{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;border:1.5px solid var(--bd);border-radius:22px;background:var(--surf);font:inherit;font-size:15px;font-weight:600;color:var(--tx)}
+.tsRatioBtn .rs{border:2px solid currentColor;border-radius:3px;opacity:.8}.tsRatioBtn small{color:var(--t2);font-weight:500;font-size:13px}.tsRatioBtn i{font-style:normal;color:var(--t2)}
+.tsHomeR{display:flex;align-items:center;justify-content:space-between;margin:4px 2px 18px}
+.tsHomeR b{font-size:15px;font-weight:600}
+/* preview: bottom = one row, "voice or only music" */
+#s-preview .bottom.tsRow{flex-direction:row}
+#s-preview .bottom.tsRow .btn{min-height:52px;font-size:15.5px;padding:0 12px;gap:6px}
+#s-preview .bottom.tsRow #skipVoice{flex:1}#s-preview .bottom.tsRow .tsNext{flex:1.35}
+/* voice: three plain choices */
+#vChoice{margin-bottom:12px}#vChoice button{font-size:13.5px}
+.tsNone{background:var(--surf);border:1px solid var(--bd);border-radius:18px;padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+.tsNone p{margin:0;font-size:14.5px;line-height:1.5}.tsNone small{color:var(--t2);font-size:13px}
+.tsVSum{display:flex;align-items:center;gap:10px;background:var(--surf);border:1px solid var(--bd);border-radius:16px;padding:10px 12px 10px 14px;margin:0 0 10px;font-size:14px}
+.tsVSum span{flex:1;min-width:0;line-height:1.4}.tsVSum small{display:block;color:var(--t2);font-size:12.5px}
+.tsVSum button{flex-shrink:0;min-height:38px;border-radius:19px;border:1px solid var(--bd);background:#fff;font:inherit;font-size:13.5px;font-weight:600;padding:0 12px;color:var(--tx)}
+.tsVSum.nokey{border-color:#F2C2B5;background:#FFF7F4}
+/* Gemini on the create screen: no numbered steps */
+#tfWR .wrstep,#tfWR details.wrhow{display:none!important}
+#tfWR #wrApp{gap:8px;padding:12px}
+#tfWR #wrAns{min-height:0;height:96px}
+#tfWR .wrrow .wrbtn{min-height:40px!important;font-size:14px!important}
+/* settings */
+#s-settings .row .wrkey{flex:1;margin:0;font-size:15px}
+.tsSetHelp{margin-top:10px}
+/* news basket fits the screen */
+#nwBasket{gap:6px;padding:8px 10px 8px 14px}
+#nwBasket b{flex:1;min-width:0;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#nwBasket button{min-height:36px;padding:0 11px;font-size:13px;flex-shrink:0;white-space:nowrap}
+#nwBasket .m13r{display:none!important}
+#nwBasket .tsBR{display:inline-flex;align-items:center;gap:3px}
+.tsToast{position:fixed;left:50%;bottom:110px;transform:translateX(-50%);background:rgba(23,23,26,.92);color:#fff;font-size:14px;padding:10px 16px;border-radius:14px;z-index:80;max-width:88vw;text-align:center;opacity:0;transition:opacity .2s;pointer-events:none}
+.tsToast.on{opacity:1}
+
+/* several small buttons side by side instead of one full line each */
+.tsBtnRow{display:flex;gap:6px;width:100%;align-items:center}
+.tsBtnRow>.btn,.tsBtnRow>label.btn,.tsBtnRow>select{flex:1 1 0;min-width:0;width:auto!important;min-height:42px!important;font-size:13px!important;padding:0 6px!important;border-radius:21px!important;gap:4px!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:0!important}
+.tsBtnRow>select{padding:0 26px 0 12px!important;background-position:calc(100% - 16px) 18px,calc(100% - 11px) 18px!important}
+.tsBtnRow>.btn.tsWide{flex:1.7 1 0}
+.tsBtnRow svg.i{width:16px;height:16px}
+.tsBtnRow>.hidden{display:none!important}
+.tsMini{flex-shrink:0;min-height:36px;padding:0 12px;border-radius:18px;border:1px solid var(--bd);background:#fff;font:inherit;font-size:13px;font-weight:600;color:var(--tx);white-space:nowrap;max-width:120px;overflow:hidden;text-overflow:ellipsis}
+.tsGone,#s-preview .segc.ratios.tsGone,#s-home .tsGone,#s-voice .tsGone,#s-create .tsGone{display:none!important}`;
+D.head.appendChild(st);
+
+function toast(m){let t=$('#tsToast');if(!t){t=D.createElement('div');t.id='tsToast';t.className='tsToast';D.body.appendChild(t);}t.textContent=m;t.classList.add('on');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('on'),2400);}
+const has=()=>{try{return scenes.filter(s=>!s.special).length>0;}catch(e){return false;}};
+const goTo=id=>{try{go(id);}catch(e){}};
+
+/* ---------- 1) ‹ one step back · one step forward › ---------- */
+const STEPS=['create','preview','voice','export'];
+function stepNav(){STEPS.forEach((id,i)=>{const p=$('#s-'+id+' .prog');if(!p||p.classList.contains('tsN'))return;
+  p.classList.add('tsN');const mid=D.createElement('div');mid.className='tsMid';while(p.firstChild)mid.appendChild(p.firstChild);
+  const mk=(dir)=>{const b=D.createElement('button');b.type='button';b.className='tsStep';b.innerHTML=svg(IC[dir]);
+    b.setAttribute('aria-label',dir==='l'?'আগের ধাপ':'পরের ধাপ');b.onclick=()=>move(i+(dir==='l'?-1:1));return b;};
+  const L=mk('l'),R=mk('r');if(i===0)L.disabled=true;if(i===STEPS.length-1)R.disabled=true;
+  p.appendChild(L);p.appendChild(mid);p.appendChild(R);
+  mid.querySelectorAll('.bars span').forEach((s,k)=>s.addEventListener('click',()=>move(k)));});}
+function move(k){if(k<0||k>=STEPS.length)return;if(k>0&&!has()){toast('আগে খবর দিয়ে দৃশ্য বানান — নিচের বোতাম চাপুন।');const b=$('#aiAll');if(b){b.classList.add('pulse');setTimeout(()=>b.classList.remove('pulse'),2400);}if(!$('#s-create.on'))goTo('create');return;}
+  goTo(STEPS[k]);}
+
+/* ---------- 2) size: one small drop-down ---------- */
+const RN={'16:9':'ভিডিও','9:16':'রিলস','1:1':'স্কয়ার','4:5':'ফিড','4:6':'পোস্ট','3:4':'পোর্ট্রেট','4:3':'ক্লাসিক'};
+const curR=()=>($('#aspect')||{}).value||'9:16';
+const shape=(r,m)=>{const[a,b]=r.split(':').map(Number);const w=a>=b?m:Math.round(m*a/b),h=a>=b?Math.round(m*b/a):m;return`<span class="rs" style="width:${w}px;height:${h}px"></span>`;};
+function setR(r){if(typeof setSel==='function')setSel('aspect',r);else{const a=$('#aspect');a.value=r;a.dispatchEvent(new Event('change'));}paintR();}
+function ratioMenu(){const old=$('#tsMenu');if(old){old.remove();return;}
+  const m=D.createElement('div');m.className='tsMenu';m.id='tsMenu';const rs=[...(($('#aspect')||{}).options||[])].map(o=>o.value);
+  m.innerHTML='<div class="mb"><div class="grab"></div><h3>ভিডিওর মাপ</h3><div class="g">'+rs.map(r=>`<button type="button" data-r="${r}" class="${r===curR()?'on':''}">${shape(r,26)}<b>${bn(r)}</b><small>${RN[r]||''}</small></button>`).join('')+'</div></div>';
+  m.addEventListener('click',e=>{const b=e.target.closest('[data-r]');if(b){setR(b.dataset.r);toast('মাপ: '+bn(b.dataset.r)+(RN[b.dataset.r]?' · '+RN[b.dataset.r]:''));}m.remove();});
+  D.body.appendChild(m);}
+function paintR(){const r=curR();$$('.tsRLab').forEach(e=>e.textContent=bn(r));
+  $$('.tsRatioBtn:not(#tsLenBtn)').forEach(b=>{b.innerHTML=shape(r,20)+`<span>${bn(r)}</span><small>${RN[r]||''}</small><i>▾</i>`;});
+  const ex=$('#exAspect');if(ex&&!ex.textContent.trim())ex.textContent=bn(r)+' '+(RN[r]||'');}
+D.addEventListener('change',e=>{if(e.target&&e.target.id==='aspect')setTimeout(paintR,0);});
+function homeRatio(){const old=$('.m13ratio');if(!old||$('#tsHomeR'))return;
+  const w=D.createElement('div');w.className='tsHomeR';w.id='tsHomeR';w.innerHTML='<b>ভিডিওর মাপ</b>';
+  const b=D.createElement('button');b.type='button';b.className='tsRatioBtn';b.onclick=ratioMenu;w.appendChild(b);old.after(w);old.classList.add('tsGone');}
+
+/* ---------- 3) preview: one tool bar; timeline / scenes open only when asked ---------- */
+function anchorOn(){try{return settings.studio!=='off';}catch(e){return true;}}
+function pvBar(){const tr=$('#s-preview .transport');if(!tr||$('#tsBar'))return;
+  const bar=D.createElement('div');bar.className='tsBar';bar.id='tsBar';
+  const B=[['ratio','ratio','৯:১৬'],['tl','tl','টাইমলাইন'],['sc','sc','দৃশ্য'],['ppl','ppl','পাঠক'],['th','th','থাম্বনেইল'],['ph','ph','ছবি']];
+  bar.innerHTML=B.map(([k,ic,t])=>`<button type="button" data-k="${k}">${svg(IC[ic])}<span class="${k==='ratio'?'tsRLab':''}">${t}</span></button>`).join('');
+  tr.after(bar);
+  bar.addEventListener('click',e=>{const b=e.target.closest('[data-k]');if(!b)return;const k=b.dataset.k;
+    if(k==='ratio')ratioMenu();
+    else if(k==='tl'){const on=!tlOpen();LSs('tfx_tl_open',on?'1':'0');pvSync();if(on){const t=$('#tfTL');if(t)setTimeout(()=>t.scrollIntoView({behavior:'smooth',block:'nearest'}),60);try{window.dispatchEvent(new Event('resize'));}catch(er){}}}
+    else if(k==='sc'){const f=$('#tfScFold');if(f){f.click();pvSync();const s=$('#scenes');if(f.classList.contains('open')&&s)setTimeout(()=>s.scrollIntoView({behavior:'smooth',block:'start'}),60);}}
+    else if(k==='ppl'){const q=$('#anchorQuick');if(q){q.checked=!q.checked;q.dispatchEvent(new Event('change'));}else if(typeof setSel==='function'){setSel('studio',anchorOn()?'off':'on');}
+      setTimeout(pvSync,50);toast(anchorOn()?'খবর পাঠক দেখাবে':'খবর পাঠক লুকানো — শুধু ছবি ও অ্যানিমেশন');}
+    else if(k==='th'||k==='ph'){const x=$('#tfPvBtns [data-a="'+(k==='th'?'th':'med')+'"]');if(x)x.click();else if(k==='th')goTo('thumb');}
+  });
+  // what the bar replaces
+  const seg=$('#s-preview .segc.ratios');if(seg)seg.classList.add('tsGone');
+  const aq=$('#anchorQuick');if(aq){const g=aq.closest('.group');if(g)g.classList.add('tsGone');}
+  pvSync();paintR();}
+const tlOpen=()=>LSg('tfx_tl_open','0')==='1';
+function pvSync(){const bar=$('#tsBar');if(!bar)return;
+  const tl=$('#tfTL');if(tl)tl.classList.toggle('tsGone',!tlOpen());
+  const f=$('#tfScFold');if(f)f.classList.add('tsGone');
+  const pb=$('#tfPvBtns');if(pb)pb.classList.add('tsGone');
+  const q=k=>bar.querySelector(`[data-k="${k}"]`);
+  q('tl').classList.toggle('on',tlOpen());q('sc').classList.toggle('on',!!(f&&f.classList.contains('open')));q('ppl').classList.toggle('on',anchorOn());}
+function pvBottom(){const pb=$('#s-preview .bottom');if(!pb||pb.classList.contains('tsRow'))return;
+  const nx=pb.querySelector('[data-go="voice"]'),sk=$('#skipVoice');if(!nx||!sk)return;
+  pb.classList.add('tsRow');nx.classList.add('tsNext');nx.innerHTML='<svg class="i"><use href="#i-mic"/></svg> ভয়েস দিন';sk.textContent='শুধু মিউজিক';pb.insertBefore(sk,nx);
+  sk.addEventListener('click',()=>LSs('tfx_vchoice','none'));
+  D.addEventListener('click',e=>{if(e.target.closest('#s-preview [data-go="voice"],#tlAuto,#tlVAdd')&&LSg('tfx_vchoice','')==='none')LSs('tfx_vchoice',LSg('tfx_vtab','own'));},true);}
+
+/* ---------- 4) voice: only "voice or not"; keys & voices are in Settings ---------- */
+function vScreen(){const vt=$('#vTabs');if(!vt||$('#vChoice'))return;
+  const ch=D.createElement('div');ch.className='segc';ch.id='vChoice';
+  ch.innerHTML='<button data-c="none">ভয়েস ছাড়া</button><button data-c="ai">AI ভয়েস</button><button data-c="own">নিজের কণ্ঠ</button>';
+  vt.before(ch);vt.classList.add('tsGone');
+  const none=D.createElement('div');none.className='tsNone';none.id='vNone';
+  none.innerHTML='<p><b>ভয়েস ছাড়া ভিডিও</b><br><small>শুধু মিউজিক বাজবে, লেখা পর্দায় দেখাবে।</small></p><div class="tsVSum" style="margin:0"><span>🎵 <b id="tsMusN"></b></span><button type="button" id="tsMusB">বদলান</button></div>';
+  const own=$('#vOwn');(own||vt).after(none);
+  $('#tsMusB').onclick=()=>{const f=$('#musicFile');if(f)f.click();};
+  ch.addEventListener('click',e=>{const b=e.target.closest('[data-c]');if(b)choose(b.dataset.c,true);});
+  // AI: a one-line summary in place of all the settings
+  const tts=$('#tfTTS');if(tts){const sum=D.createElement('div');sum.className='tsVSum';sum.id='tsVSum';const btns=tts.querySelector('.ttsbtns');const stt=$('#ttsStatus');(stt||btns).before(sum);}
+  const sk=$('#skipVoice2');if(sk)sk.classList.add('tsGone');
+  choose(LSg('tfx_vchoice','')||LSg('tfx_vtab','own'),false);}
+function choose(c,user){
+  if(c==='none'&&user&&typeof hasAudio!=='undefined'&&hasAudio){if(!confirm('আগে দেওয়া ভয়েসটা বাদ দিয়ে ভয়েস ছাড়া ভিডিও বানাবেন?')){vPaint();return;}const cv=$('#clearVoice');if(cv){cv.disabled=false;cv.click();}}
+  LSs('tfx_vchoice',c);
+  if(c!=='none'){const t=$('#vTabs [data-t="'+c+'"]');if(t)t.click();}
+  vPaint();}
+function vPaint(){const c=LSg('tfx_vchoice','')||LSg('tfx_vtab','own');
+  $$('#vChoice button').forEach(b=>b.classList.toggle('on',b.dataset.c===c));
+  const tts=$('#tfTTS'),own=$('#vOwn'),none=$('#vNone');
+  if(c==='none'){if(tts)tts.classList.add('tsGone');if(own)own.classList.add('tsGone');}else{if(tts)tts.classList.remove('tsGone');if(own)own.classList.remove('tsGone');}
+  if(none)none.classList.toggle('tsGone',c!=='none');
+  const vs=$('#vstatus');if(vs)vs.classList.toggle('tsGone',c==='none');
+  const mn=$('#tsMusN');if(mn){const i=($('#tlMInfo')||{}).textContent||'';const n=($('#musicName')||{}).textContent||'';mn.textContent=(n&&n.trim())?n.trim().replace(/^[✔✓]\s*/,''):(/নেই/.test(i)?'মিউজিক নেই — একটা দিন':'খবরের মিউজিক');const mb=$('#tsMusB');if(mb)mb.textContent=/নেই/.test(mn.textContent)?'দিন':'বদলান';}
+  vSum();}
+function vSum(){const s=$('#tsVSum');if(!s)return;let prov='gemini',voice='',ok=false;
+  try{const T=(settings&&settings.tts)||{};const key=k=>{try{return localStorage.getItem(k)||sessionStorage.getItem(k)||'';}catch(e){return'';}};prov=T.prov||'gemini';voice=prov==='gemini'?(T.gVoice||''):(T.cVoiceName||T.cVoice||'');ok=!!key(prov==='gemini'?'tfx_gkey':'tfx_cartkey');}catch(e){}
+  const P=prov==='gemini'?'Gemini':'Cartesia';
+  s.classList.toggle('nokey',!ok);
+  s.innerHTML=ok?`<span>🔊 <b>${P}</b>${voice?' · '+String(voice).replace(/[<>&]/g,''):''}<small>ভয়েস, কী আর গতি সেটিংসে</small></span><button type="button">সেটিংস</button>`
+    :`<span><b>${P} API কী দেওয়া নেই</b><small>সেটিংস › ভয়েস-এ একবার কী দিন</small></span><button type="button">কী দিন</button>`;
+  s.querySelector('button').onclick=()=>{goTo('settings');setTimeout(()=>{const h=$('#tsVoiceSec');if(h)h.scrollIntoView({block:'start'});},80);};}
+
+/* ---------- 5) Settings: voice (AI) keys & voices, channel logo place, Gemini-key help ---------- */
+function settingsMove(){const sc=$('#s-settings .scroll');if(!sc||$('#tsVoiceSec'))return;
+  const tts=$('#tfTTS');const grp=tts&&tts.querySelector('.group');
+  const aiH=[...sc.querySelectorAll('h2.sec')].find(h=>h.textContent.trim()==='AI');const aiG=aiH&&aiH.nextElementSibling;
+  const after=aiG||sc.lastElementChild;
+  if(grp){const h=D.createElement('h2');h.className='sec';h.id='tsVoiceSec';h.textContent='ভয়েস (AI দিয়ে পড়ানো)';after.after(h);h.after(grp);
+    const lock=tts.querySelector('p.hint:last-of-type');const hp=tts.querySelector('p.hint');
+    if(lock&&/API কী/.test(lock.textContent))grp.after(lock);if(hp&&hp!==lock)hp.classList.add('tsGone');}
+  // free-key switch + how to get a free key → Settings › AI
+  const fr=$('#wrFree');const lab=fr&&fr.closest('label');if(lab&&aiG){const row=D.createElement('div');row.className='row';row.appendChild(lab);aiG.appendChild(row);}
+  const how=$('#tfWR details.wrhow');if(how&&aiG){const d=how.cloneNode(true);d.className='help tsSetHelp';aiG.after(d);}
+  // logo place → channel group; library logo tab goes away (logo is set with the channel)
+  const lp=$('#logoPos');const chH=[...sc.querySelectorAll('h2.sec')].find(h=>/চ্যানেল/.test(h.textContent));const chG=chH&&chH.nextElementSibling;
+  if(lp&&chG){const r=lp.closest('.row');if(r)chG.appendChild(r);}
+  const lt=$('#libTabs [data-t="lib-logo"]');if(lt)lt.classList.add('tsGone');
+  const ql=$('#s-home .quick a[data-libtab="lib-logo"]');if(ql){ql.dataset.go='settings';delete ql.dataset.libtab;ql.lastChild.textContent='চ্যানেল';}}
+
+/* ---------- 6) create: no duplicate switches; API-only rows only in "অটো AI" ---------- */
+function createTidy(){const mode=(()=>{try{return settings.wr&&settings.wr.mode||'app';}catch(e){return'app';}})();
+  const ss=$('#studioSw');const sr=ss&&ss.closest('.row');if(sr)sr.classList.add('tsGone');
+  const ws=$('#webSearch');const wr=ws&&ws.closest('.row');if(wr)wr.classList.toggle('tsGone',mode!=='api');
+  const g=ws&&ws.closest('.group');if(g){const vis=[...g.querySelectorAll('.row')].some(r=>!r.classList.contains('tsGone')&&!r.classList.contains('hidden'));g.classList.toggle('tsGone',!vis);
+    const h=g.previousElementSibling;if(h&&h.matches('h2.sec'))h.classList.toggle('tsGone',!vis);}
+  const a=$('#wrAns');if(a&&!a.dataset.ts){a.dataset.ts=1;a.rows=3;a.placeholder='জেমিনির উত্তর এখানে পেস্ট করুন';}}
+
+/* ---------- 7) news basket: short label + one size button ---------- */
+function basket(){const bk=$('#nwBasket');if(!bk||$('#tsBR'))return;const use=$('#nwBUse');
+  const b=D.createElement('button');b.type='button';b.className='g tsBR';b.id='tsBR';b.innerHTML='<span class="tsRLab"></span>▾';b.onclick=ratioMenu;bk.insertBefore(b,use);
+  if(use)use.textContent='▶ ভিডিও';
+  if(typeof nwBasketBar==='function'){const _b=nwBasketBar;nwBasketBar=function(){const r=_b.apply(this,arguments);try{$('#nwBasketN').textContent=bn(NW.basket.length)+'টি খবর';}catch(e){}return r;};try{nwBasketBar();}catch(e){}}
+  paintR();}
+
+/* ---------- 8) export: "বদলান" next to size opens the size menu ---------- */
+function exportR(){const a=$('#exAspect');const l=a&&a.closest('.row')&&a.closest('.row').querySelector('a[data-go]');if(l&&!l.dataset.ts){l.dataset.ts=1;l.removeAttribute('data-go');l.addEventListener('click',e=>{e.preventDefault();ratioMenu();});}}
+
+
+/* ---------- 9) length (অটো / ৩০ সে. / ১ মি. …): one small drop-down, like the size ---------- */
+function lenLab(){const s=$('#len');const sg=$('.segc[data-for="len"]');if(!s||!sg)return'';const b=sg.querySelector(`[data-v="${s.value}"]`);return b?b.textContent.trim():s.value;}
+function lenMenu(){const old=$('#tsMenu');if(old){old.remove();return;}const sg=$('.segc[data-for="len"]');if(!sg)return;const cur=($('#len')||{}).value;
+  const m=D.createElement('div');m.className='tsMenu';m.id='tsMenu';
+  m.innerHTML='<div class="mb"><div class="grab"></div><h3>ভিডিও কত লম্বা হবে</h3><div class="g tsLenG">'+[...sg.querySelectorAll('button')].map(b=>`<button type="button" data-v="${b.dataset.v}" class="${b.dataset.v===cur?'on':''}"><b>${b.textContent.trim()}</b><small>${b.dataset.v==='auto'?'খবর যতক্ষণ':'প্রায়'}</small></button>`).join('')+'</div></div>';
+  m.addEventListener('click',e=>{const b=e.target.closest('[data-v]');if(b){if(typeof setSel==='function')setSel('len',b.dataset.v);else{const s=$('#len');s.value=b.dataset.v;s.dispatchEvent(new Event('change'));}paintLen();toast('দৈর্ঘ্য: '+lenLab());}m.remove();});
+  D.body.appendChild(m);}
+function paintLen(){const b=$('#tsLenBtn');if(b)b.innerHTML=`<span>⏱</span><span>${lenLab()}</span><i>▾</i>`;}
+function lenRow(){const sg=$('.segc[data-for="len"]');if(!sg||$('#tsLenR'))return;
+  const h=sg.previousElementSibling&&sg.previousElementSibling.matches('h2.sec')?sg.previousElementSibling:null;
+  const w=D.createElement('div');w.className='tsHomeR';w.id='tsLenR';w.style.margin='16px 2px 4px';w.innerHTML='<b>দৈর্ঘ্য</b>';
+  const b=D.createElement('button');b.type='button';b.className='tsRatioBtn';b.id='tsLenBtn';b.onclick=lenMenu;w.appendChild(b);
+  (h||sg).before(w);if(h)h.classList.add('tsGone');sg.classList.add('tsGone');paintLen();}
+D.addEventListener('change',e=>{if(e.target&&e.target.id==='len')setTimeout(paintLen,0);});
+
+/* ---------- 10) one row of small buttons where one full line each was used ---------- */
+function relabel(el,txt){if(!el)return;[...el.childNodes].forEach(n=>{if(n.nodeType===3||(n.nodeType===1&&n.tagName!=='INPUT'))n.remove();});el.insertBefore(D.createTextNode(txt),el.firstChild);}
+function row(id,items,wide){const its=items.filter(Boolean);if(its.length<2||$('#'+id))return null;const r=D.createElement('div');r.className='tsBtnRow';r.id=id;
+  its[0][0].before(r);its.forEach(([el,t])=>{if(t)relabel(el,t);r.appendChild(el);});if(wide)its[0][0].classList.add('tsWide');return r;}
+const E=(s,t)=>{const e=typeof s==='string'?$(s):s;return e?[e,t]:null;};
+function emptyHide(el){if(!el)return;const vis=[...el.children].some(c=>!c.classList.contains('tsGone')&&!c.classList.contains('tfHide')&&!c.matches('span.lab'));if(!vis)el.classList.add('tsGone');}
+function compact(){
+  // projects: new · save · open
+  const np=$('#newProj');if(np&&!$('#tsProjR')){const r=row('tsProjR',[E(np,'নতুন'),E('#projSave','সেভ'),E($('#projOpen')&&$('#projOpen').closest('label'),'খুলুন')]);if(r){const old=r.parentElement;if(old&&old!==r&&old.children.length===1){old.style.display='block';}}}
+  // voice (own): record · teleprompter · audio file
+  const rb=$('#recBtn');if(rb&&!$('#tsRecR')){const fl=$('#audioFile')&&$('#audioFile').closest('label');const r1=rb.closest('.row');const r2=fl&&fl.closest('.row');
+    const r=row('tsRecR',[E(rb,'🎙 রেকর্ড'),E('#tpRead','📜 প্রম্পটার'),E(fl,'📁 অডিও ফাইল')]);
+    if(r&&r1){const lab=r1.querySelector('span.lab');if(lab)lab.classList.add('tsGone');
+      if(r2&&r2!==r1){const af=$('#autoFit');const afw=af&&af.parentElement;if(afw)r.after(afw);const l2=r2.querySelector('span.lab');if(l2)l2.classList.add('tsGone');emptyHide(r2);}}}
+  // voice (own): read again
+  const rs=$('#rrStart');if(rs&&!$('#tsRrR')){const sel=$('#rrScene');const box=rs.closest('.row');const r=row('tsRrR',[E(rs,'🔁 শুরু থেকে'),E(sel,null),E('#rrFrom','এখান থেকে')]);
+    if(r&&box){[...box.children].forEach(c=>{if(c!==r&&!c.matches('span.lab')&&!c.children.length)c.classList.add('tsGone');});const sm=box.querySelector('span.lab small');if(sm)sm.classList.add('tsGone');}}
+  // AI voice: make voice · sample · stop
+  const tg=$('#ttsGo');if(tg&&!$('#tsTtsR')){const wrap=tg.parentElement;const r=row('tsTtsR',[E(tg,'🎙 ভয়েস বানান'),E('#ttsSample','▶ নমুনা'),E('#ttsStop','✖ থামান')],true);if(r&&wrap)[...wrap.children].forEach(c=>{if(c!==r&&!c.children.length)c.classList.add('tsGone');});}
+  // voice quality: original · now · apply
+  const va=$('#vpApply');if(va&&!$('#tsVpR')){const box=va.parentElement;const r=row('tsVpR',[E('#vpRaw','▶ আসল'),E('#vpNow','▶ এখন'),E(va,'✔ প্রয়োগ')]);if(r&&box)[...box.children].forEach(c=>{if(c!==r&&!c.children.length)c.classList.add('tsGone');});}
+  // timeline extras: frame → thumbnail · add voice · add music
+  const pg=$('#pvGrab');if(pg&&!$('#tsTlR')){const r0=pg.parentElement;const r=row('tsTlR',[E(pg,'📸 থাম্বনেইলে'),E('#tlVAdd','＋ ভয়েস'),E('#tlMAdd','＋ মিউজিক')]);if(r){[r0,$('#tlMAdd')&&null].forEach(()=>{});D.querySelectorAll('#s-preview .tlmore .tlrow').forEach(t=>{if(!t.children.length)t.classList.add('tsGone');});}}
+  // thumbnail background: preview frame · own photo · remove
+  const tg2=$('#thGrab');if(tg2&&!$('#tsThR')){const fl=$('#thFile')&&$('#thFile').closest('label');const two=tg2.parentElement;const r=row('tsThR',[E(tg2,'📸 ফ্রেম'),E(fl,'🖼 নিজের ছবি'),E('#thClear','🗑 মুছুন')]);if(r&&two&&!two.children.length)two.classList.add('tsGone');}
+  // library › sound: "listen" sits next to its own switch / list, music pick + remove side by side
+  const sx=$('#sfxTest'),sw=$('#sfx');if(sx&&sw&&!sx.classList.contains('tsMini')){const old=sx.parentElement;sx.className='tsMini';sx.textContent='▶ শুনুন';sw.before(sx);if(old&&!old.children.length)old.classList.add('tsGone');}
+  const bt=$('#bgmTest'),bs=$('#bgmSel');if(bt&&bs&&!bt.classList.contains('tsMini')){const old=bt.parentElement;bt.className='tsMini';bt.textContent='▶ শুনুন';bs.after(bt);bs.style.minWidth='0';bs.style.maxWidth='150px';bs.style.flex='0 1 150px';if(old&&!old.children.length)old.classList.add('tsGone');}
+  const mf=$('#musicFile')&&$('#musicFile').closest('label');if(mf&&!$('#tsMusR'))row('tsMusR',[E(mf,'🎵 মিউজিক বাছুন'),E('#musicClear','মুছুন')]);
+  const tl=$('#tlLead');if(tl){tl.style.minWidth='0';tl.style.maxWidth='150px';tl.style.flex='0 1 150px';}
+  // news › own paper: link + add on one line
+  const pu=$('#ppUrl'),pa=$('#ppAdd');if(pu&&pa&&!$('#tsPpR')){const r=D.createElement('div');r.id='tsPpR';r.style.cssText='display:flex;gap:8px;width:100%';pu.before(r);r.appendChild(pu);r.appendChild(pa);pa.classList.remove('sec');pa.style.flexShrink='0';relabel(pa,'＋ যোগ');}
+}
+function all(){[compact,lenRow,paintLen,stepNav,homeRatio,pvBar,pvBottom,vScreen,settingsMove,createTidy,basket,exportR,pvSync,vPaint,paintR].forEach(f=>{try{f();}catch(e){console.warn('tfSimple',f.name,e);}});}
+all();setTimeout(all,900);setTimeout(all,2500);
+{const _g=go;go=function(id,push){const r=_g.apply(this,arguments);setTimeout(()=>{pvSync();if(id==='voice')vPaint();if(id==='create'){createTidy();paintLen();}paintR();},40);return r;};}
+D.addEventListener('click',e=>{if(e.target.closest('#wrMode,#tfScFold'))setTimeout(()=>{createTidy();pvSync();},80);},true);
+D.addEventListener('change',()=>setTimeout(()=>{vSum();pvSync();},200),true);
+})();
+</script>
 </body>
 </html>
