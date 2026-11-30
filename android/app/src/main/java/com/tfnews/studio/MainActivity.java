@@ -221,9 +221,10 @@ public class MainActivity extends Activity {
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == REQ_BROWSE) {
-            if (resultCode == RESULT_OK && data != null && data.getStringExtra("page") != null) {
-                final String page = data.getStringExtra("page");
-                web.evaluateJavascript("window.tfPickedNews && window.tfPickedNews(" + page + ")", null);
+            if (resultCode == RESULT_OK && data != null && data.getStringExtra("basket") != null) {
+                final String list = data.getStringExtra("basket");
+                final boolean make = data.getBooleanExtra("make", false);
+                web.evaluateJavascript("window.tfBasketBack && window.tfBasketBack(" + JSONObject.quote(list) + "," + make + ")", null);
             }
             return;
         }
@@ -387,10 +388,17 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void openBrowser(final String url, final boolean adblock) {
+            openBrowser2(url, adblock, "[]");
+        }
+
+        /** Opens a newspaper with the small "add story" bar; basket = stories already picked (JSON array). */
+        @JavascriptInterface
+        public void openBrowser2(final String url, final boolean adblock, final String basket) {
             runOnUiThread(() -> {
                 Intent i = new Intent(MainActivity.this, BrowserActivity.class);
                 i.putExtra("url", url);
                 i.putExtra("adblock", adblock);
+                i.putExtra("basket", basket);
                 startActivityForResult(i, REQ_BROWSE);
             });
         }
