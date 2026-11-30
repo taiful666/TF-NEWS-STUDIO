@@ -1303,7 +1303,10 @@ function chrome16(sc,T,dark){
   let x=78;
   if(settings.logoPos==='left'&&logoImg){x+=logoDraw(78,48,72)+22;}
   if(LIVE){rr(x,58,132,44,4,C.red);if(Math.floor(performance.now()/600)%2)circ(x+24,80,8,'#fff');text('LIVE',x+42,92,30,'#fff');x+=150;}
-  if(sc.chapterNo&&!sc.special&&sc.type!=='chapter'){rr(x,62,58,36,3,settings.style==='news'?C.red:ink);text(toBn(pad(sc.chapterNo)),x+29,89,24,settings.style==='news'?'#fff':(dark?C.night:C.paper),'center');text(shortText(sc.chapterTitle,40),x+72,90,26,ink,'left',600);}
+  if(sc.chapterNo&&!sc.special&&sc.type!=='chapter'){rr(x,62,58,36,3,settings.style==='news'?C.red:ink);text(toBn(pad(sc.chapterNo)),x+29,89,24,settings.style==='news'?'#fff':(dark?C.night:C.paper),'center');{const hb=sc.chapterTitle==='এই মুহূর্তের প্রধান শিরোনাম'&&sc.text;const full=hb?shortText(String(sc.text).replace(/[*#]/g,'').trim(),52):shortText(sc.chapterTitle,44);
+    const lt=Math.max(0,T-(sc.start||0)),chars=[...full],n=Math.min(chars.length,Math.floor(lt*30));const shown=chars.slice(0,n).join('');
+    if(hb){const lw=tw('শিরোনাম',22,700)+20;rr(x+72,66,lw,30,3,'rgba(229,57,27,.18)');text('শিরোনাম',x+82,88,22,C.red,'left',700);text(shown,x+82+lw,90,26,ink,'left',600);if(n<chars.length||Math.floor(lt*2)%2===0)rect(x+86+lw+tw(shown,26,600),68,3,28,C.red);}
+    else{text(shown,x+72,90,26,ink,'left',600);if(n<chars.length)rect(x+76+tw(shown,26,600),68,3,28,C.red);}}}
   let rx=W-84;
   if(settings.logoPos==='right'&&logoImg){rx-=logoDraw(rx,48,72,'right')+20;}
   if(settings.style==='news'&&sc.type!=='breaking'&&sc.type!=='intro'){const ds=LIVE?bnClock():(settings.date||'');if(ds){const w=tw(ds,24,600)+66;rr(rx-w,58,w,42,4,ink);if(Math.floor(T*1.5)%2===0)circ(rx-w+24,79,7,C.red);text(ds,rx-w+42,88,24,dark?C.night:C.paper,'left',600);}}
