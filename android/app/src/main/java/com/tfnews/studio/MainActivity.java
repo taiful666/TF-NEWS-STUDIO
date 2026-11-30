@@ -398,6 +398,12 @@ public class MainActivity extends Activity {
         /** Async GET without CORS limits. Result: window.tfHttpCb(id, ok, data). b64=true returns base64 bytes. */
         @JavascriptInterface
         public void httpGet(final String id, final String url, final boolean b64) {
+            httpGet2(id, url, b64, "");
+        }
+
+        /** Same as httpGet, but sends a Referer (many papers block photos that come without their own page as referer). */
+        @JavascriptInterface
+        public void httpGet2(final String id, final String url, final boolean b64, final String referer) {
             new Thread(() -> {
                 String out;
                 boolean ok = false;
@@ -411,6 +417,18 @@ public class MainActivity extends Activity {
                         c.setReadTimeout(25000);
                         c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36");
                         c.setRequestProperty("Accept-Language", "bn-BD,bn;q=0.9,en;q=0.8");
+                        c.setRequestProperty("Accept", b64
+                                ? "image/avif,image/webp,image/apng,image/*,*/*;q=0.8"
+                                : "text/html,application/xhtml+xml,application/xml;q=0.9,application/json;q=0.9,*/*;q=0.8");
+                        if (referer != null && referer.length() > 0) {
+                            c.setRequestProperty("Referer", referer);
+                        } else if (b64) {
+                            try {
+                                URL ru = new URL(u);
+                                c.setRequestProperty("Referer", ru.getProtocol() + "://" + ru.getHost() + "/");
+                            } catch (Exception ignored) {
+                            }
+                        }
                         int code = c.getResponseCode();
                         if (code >= 300 && code < 400 && c.getHeaderField("Location") != null) {
                             u = new URL(new URL(u), c.getHeaderField("Location")).toString();
