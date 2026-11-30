@@ -1460,6 +1460,7 @@ RULES:
 - Group into 1-4 sections; start each section with a line "# <short Bangla headline>".
 - Keep numbers with units in Bangla digits (e.g. ১২০ জন, ৮০ টাকা, ২৫%) so charts can be drawn. Keep place and country names.
 - Wrap the single most important word of each section in *asterisks*.
+- AUDIENCE ENGAGEMENT (very important: viewers watch but do not comment): in several places (not only the end) add ONE short spoken line that invites the viewer to take part — a direct question about the news ("আপনার এলাকায় কি এমন ঘটেছে? কমেন্টে জানান"), asking their opinion, asking them to like/share/follow "${settings.brand||'আমাদের চ্যানেল'}". Use DIFFERENT wording every time (never repeat the same line), keep it natural and respectful, and say the channel name "${settings.brand||''}" 1-2 times so viewers remember it. These lines are part of the script scenes; they must not change any fact.
 - Also write 4-8 short ticker headlines (each ≤ 60 Bangla characters) from the facts.${settings.webSearch?`
 - WEB SEARCH IS ON: first search the web for the latest, verified information on this topic (prefer reputable Bangladeshi and international news outlets). The raw text may be only a topic or headline — research it. Use only facts you found or that are in the raw text, mention when (date) things happened, and list the sources you used.`:''}
 Reply with ONLY valid JSON:
@@ -1865,14 +1866,14 @@ const SAMPLE=`# নমুনা খবর: টানা বৃষ্টিতে
 ভারত ও নেপালেও একই ধরনের বন্যা পরিস্থিতি দেখা দিয়েছে।`;
 (async function init(){
   let s=null;try{s=localStorage.getItem('tfx_script');const st=JSON.parse(localStorage.getItem('tfx_set')||'null');if(st)Object.assign(settings,st);overrides=JSON.parse(localStorage.getItem('tfx_ovr')||'{}');}catch(e){}
-  if(!settings.date)settings.date=bnToday();Q=settings.res==720?2/3:1;
+  if(!settings.date||(!settings.dateManual&&settings.date!==bnToday()))settings.date=bnToday();Q=settings.res==720?2/3:1;
   const fontsReady=document.fonts&&document.fonts.load?Promise.race([Promise.all([document.fonts.load(`700 40px 'TF Bangla'`),document.fonts.load(`600 40px 'TF Bangla'`),document.fonts.load(`500 20px 'JetBrains Mono'`)]),new Promise(r=>setTimeout(r,2500))]).catch(()=>{}):Promise.resolve();
   if(LIVE){await fontsReady;liveStart();return;}
   try{$('#ckey').value=localStorage.getItem('tfx_ckey')||'';$('#gkey').value=localStorage.getItem('tfx_gkey')||'';}catch(e){}
   ['ckey','gkey'].forEach(id=>$('#'+id).addEventListener('change',e=>{try{localStorage.setItem('tfx_'+id,e.target.value.trim());}catch(x){}}));
   $('#script').value=s||SAMPLE;
   bindSetting('brand','brand');bindSetting('subs','subs','check');bindSetting('speed','speed','num',()=>{if(scenes.length){layout();buildEvents();renderList();}});
-  bindSetting('res','res','num',v=>setRes(v));bindSetting('style','style');bindSetting('date','date');bindSetting('photoStyle','photoStyle');
+  bindSetting('res','res','num',v=>setRes(v));bindSetting('style','style');bindSetting('date','date');{const de=$('#date');if(de)de.addEventListener('input',()=>{settings.dateManual=de.value.trim()!==''&&de.value.trim()!==bnToday();if(!de.value.trim()){settings.date=bnToday();de.value=settings.date;}try{save();}catch(e){}});}bindSetting('photoStyle','photoStyle');
   bindSetting('aspect','aspect','text',()=>setCanvas());bindSetting('intro','intro','check',()=>build(true));bindSetting('outro','outro','check',()=>build(true));
   bindSetting('ticker','ticker','check');bindSetting('tickerLabel','tickerLabel');bindSetting('tickerText','tickerText');bindSetting('tickerSpeed','tickerSpeed','num');
   bindSetting('logoPos','logoPos');bindSetting('sfx','sfx','check');bindSetting('sfxVol','sfxVol','num',v=>{if(sfxGain)sfxGain.gain.value=v;});bindSetting('musicVol','musicVol','num',v=>{if(musicGain)musicGain.gain.value=v*(hasAudio?.45:1);});
@@ -4090,7 +4091,7 @@ async function netAuto(){if(!settings.netAuto||!scenes.length)return;  const k=n
 $('#build').addEventListener('click',()=>setTimeout(netAuto,400));window.tfNetAuto=()=>netAuto();
 {const _ad=aiDoAll;aiDoAll=async function(){await _ad.apply(this,arguments);setTimeout(netAuto,300);};$('#aiAll').onclick=()=>aiDoAll();}
 // ---------- new project = clean thumbnail too ----------
-{const _fs3=freshStart;freshStart=async function(){await _fs3.apply(this,arguments);try{await clearBg();}catch(e){}TH_.title='';TH_.sub='';TH_.ai=null;TH_.mainIdx=0;['thTitle','thSub'].forEach(id=>{const e=$('#'+id);if(e)e.value='';});settings.netFor='';save();thDraw();};
+{const _fs3=freshStart;freshStart=async function(){await _fs3.apply(this,arguments);try{await clearBg();}catch(e){}TH_.title='';TH_.sub='';TH_.ai=null;TH_.mainIdx=0;settings.dateManual=false;settings.date=bnToday();try{const de=$('#date');if(de)de.value=settings.date;}catch(e){}['thTitle','thSub'].forEach(id=>{const e=$('#'+id);if(e)e.value='';});settings.netFor='';save();thDraw();};
   D.querySelectorAll('.freshStart').forEach(b=>b.onclick=()=>freshStart());}
 showPane((()=>{try{return localStorage.getItem('tfx_pane')||'news';}catch(e){return'news';}})());
 
@@ -4339,6 +4340,7 @@ function rawToScript(raw){
   return out.join('\n\n');}
 window.tfRawToScript=rawToScript;
 /* ---------- the prompt for the Gemini app ---------- */
+window.tfAppPrompt=r=>appPrompt(r);
 function appPrompt(raw){return buildScriptPrompt(raw)+'\n\nIMPORTANT: Reply with ONLY the JSON object above inside a single ```json code block. No explanation before or after it.';}
 /* ---------- status line ---------- */
 function say(s,ok){if(typeof setAI==='function')setAI(s,ok);}
@@ -4347,8 +4349,15 @@ function afterScript(msg){
   say(msg,true);
   if(MOB){if(scenes.length&&typeof go==='function')setTimeout(()=>go('preview'),700);}
   else{const p=D.getElementById('tfPrev');if(p&&scenes.length)setTimeout(()=>p.scrollIntoView({behavior:'smooth',block:'start'}),300);}}
+function tfEngage(script){const b=settings.brand||'আমাদের চ্যানেল';
+  const L=['এই খবর নিয়ে আপনার মতামত কী? কমেন্টে লিখে জানান।','আপনার এলাকায় কি এমন কিছু ঘটেছে? কমেন্টে আমাদের জানান।','খবরটি ভালো লাগলে লাইক দিন, আর পরিচিতদের সাথে শেয়ার করুন।',
+    'এমন আরও খবর পেতে '+b+' ফলো করুন।','এ বিষয়ে আপনি কী মনে করেন — ঠিক হচ্ছে, নাকি ভুল? কমেন্টে বলুন।','আপনি কোন খবরটি নিয়ে আরও জানতে চান? কমেন্টে লিখুন।',
+    'সবার আগে খবর পেতে সাথে থাকুন '+b+'-এর সাথে।','এই ঘটনার পেছনে কী কারণ থাকতে পারে বলে আপনার মনে হয়? কমেন্টে জানান।'];
+  const parts=String(script).split(/\n(?=#\s)/);if(parts.length<1)return script;let k=(Date.now()/86400000|0)%L.length;
+  return parts.map((p,i)=>{if(/^#\s*(আজকের শিরোনাম|শিরোনাম)/.test(p.trim()))return p;const add=(i%2===1||i===parts.length-1)?'\n\n'+L[(k++)%L.length]:'';return p.replace(/\s+$/,'')+add;}).join('\n\n');}
+window.tfEngage=tfEngage;
 function useRaw(){const raw=$('#rawText').value.trim();if(!raw){alert('আগে খবর বা লেখা পেস্ট করুন।');return;}
-  const s=rawToScript(raw);if(!s.trim()){alert('লেখাটা থেকে স্ক্রিপ্ট বানানো গেল না।');return;}
+  const s=tfEngage(rawToScript(raw));if(!s.trim()){alert('লেখাটা থেকে স্ক্রিপ্ট বানানো গেল না।');return;}
   $('#script').value=window.tfEnsureHeads?window.tfEnsureHeads(s):s;$('#script').dispatchEvent(new Event('input'));build(false);try{save();}catch(e){}
   afterScript('✔ খবর হুবহু স্ক্রিপ্টে বসানো হয়েছে — '+toBn(scenes.filter(x=>!x.special).length)+'টা দৃশ্য। কোনো AI খরচ হয়নি।');}
 async function appCopy(){const raw=$('#rawText').value.trim();if(!raw){alert('আগে খবর বা লেখা পেস্ট করুন (বা "খবর" থেকে আনুন)।');return;}
@@ -4363,7 +4372,7 @@ async function appPaste(){const t=await readIn();if(t==null){alert('পেস্
 function appApply(){const v=$('#wrAns').value.trim();if(!v){appCopy();return;}
   if(v.includes('RAW TEXT:')&&v.includes('Reply with ONLY')){alert('বক্সে এখনো নির্দেশনা রয়ে গেছে। বক্স মুছে জেমিনির উত্তর পেস্ট করুন।');return;}
   try{const r=applyAnyText(v);if(r!=='script'&&!String(r).startsWith('plan'))throw new Error('উত্তরটা বোঝা যায়নি');
-    $('#wrAns').value='';wrUI();try{save();}catch(e){}
+    wrUI();try{save();}catch(e){}const wa=$('#wrAns');if(wa){wa.dataset.applied='1';wa.style.borderColor='#16A34A';}
     afterScript('✔ জেমিনির লেখা বসানো হয়েছে — '+toBn(scenes.filter(x=>!x.special).length)+'টা দৃশ্য। কোনো API খরচ হয়নি।');}
   catch(e){say('✖ '+(e.message||e)+'। জেমিনির পুরো উত্তর (```json থেকে শেষ পর্যন্ত) কপি করেছেন কিনা দেখুন।');}}
 /* ---------- free Gemini key helpers ---------- */
@@ -4431,7 +4440,7 @@ function wrUI(){const m=WR.mode;D.querySelectorAll('#wrMode button').forEach(b=>
   $('#wrToGem').classList.toggle('hidden',settings.provider==='gemini'&&!/pro/i.test(settings.gmodel||''));}
 window.tfWrUI=wrUI;
 D.querySelectorAll('#wrMode button').forEach(b=>b.onclick=()=>setMode(b.dataset.m));
-$('#wrCopy').onclick=appCopy;$('#wrPaste').onclick=appPaste;$('#wrClear').onclick=()=>{$('#wrAns').value='';wrUI();};$('#wrAns').addEventListener('input',wrUI);
+$('#wrCopy').onclick=appCopy;$('#wrPaste').onclick=appPaste;$('#wrClear').onclick=()=>{$('#wrAns').value='';wrUI();};$('#wrAns').addEventListener('input',()=>{const wa=$('#wrAns');if(wa.dataset.applied){delete wa.dataset.applied;wa.style.borderColor='';}wrUI();});
 $('#wrFree').onchange=e=>{WR.freeKey=e.target.checked;try{save();}catch(er){}wrUI();};$('#wrToGem').onclick=toGemini;
 if(!MOB){$('#wrApplyW').onclick=appApply;$('#wrRawW').onclick=useRaw;}
 AB.onclick=async function(e){if(WR.mode==='raw')return useRaw();if(WR.mode==='app')return appApply();return apiClick?apiClick.call(this,e):aiDoAll();};
