@@ -7124,6 +7124,261 @@ window.tfExportFinish=async function(blob,ext){const m=vmeta();const name=seoNam
 window.tfVideoMeta=vmeta;window.tfSeoName=seoName;
 })();
 </script><!--/tf14-->
+<script id="tf15">/* ===================================================================
+   TF News Studio — v15 (shorts / vertical look)
+   1) the headline at the top never stands still: it keeps coming in word by word, each time
+      in a different way, with a moving marker and a soft wave in between
+   2) news photos: cropped deeper (the edges, where a newspaper's logo or web address
+      usually sits, are cut away) and always moving (pan / push / pull), so the picture feels alive
+   3) on the photo: a big, meaningful key phrase (never the same words as the headline above)
+   4) story / headline cards always have a news photo behind them; the empty space under them
+      shows the points of that news
+   5) no repeated text: "এই মুহূর্তের প্রধান শিরোনাম" or the story title is never printed again
+      inside the picture
+   =================================================================== */
+(function TF15(){
+if(typeof LIVE!=='undefined'&&LIVE)return;
+if(settings.vPro==null)settings.vPro=true;
+if(settings.photoTrim==null)settings.photoTrim=true;
+const HEAD_T='এই মুহূর্তের প্রধান শিরোনাম';
+const clean=s=>String(s||'').replace(/[*#]/g,'').replace(/\s+/g,' ').trim();
+const norm=s=>clean(s).replace(/[।,.!?;:'"“”‘’()\-–—…]/g,' ').replace(/\s+/g,' ').trim();
+function same(a,b){a=norm(a);b=norm(b);if(!a||!b)return false;if(a===b)return true;const s=a.length<b.length?a:b,l=a.length<b.length?b:a;return s.length>=6&&l.includes(s);}
+const hash=s=>{let h=0;for(const ch of String(s))h=(h*31+ch.charCodeAt(0))|0;return Math.abs(h);};
+const isDetails=sc=>!!(sc&&sc.headBlock&&!sc.isChapter&&/এবার বিস্তারিত|বিস্তারিত খবর/.test(sc.text||''));
+const isHeadCh=sc=>!!(sc&&sc.isChapter&&!sc.special&&(sc.headBlock||(typeof isHeadSc==='function'&&isHeadSc(sc))));
+const sIdx=sc=>{const i=scenes.indexOf(sc);return i<0?0:i;};
+
+/* ---------- 1) deeper crop of every news photo (edges with logos / web addresses go away) ---------- */
+const TRIM=[.05,.035,.9,.8];   // x, y, width, height of the part that is kept
+const TC=new WeakMap();
+function trimmed(img){
+  if(!img||settings.photoTrim===false)return img;
+  if(img._tfTrim||img.tagName==='VIDEO'||img.tagName==='CANVAS')return img;
+  const nw=img.naturalWidth||img.width,nh=img.naturalHeight||img.height;if(!nw||!nh)return img;
+  let c=TC.get(img);if(c&&c._src===nw+'x'+nh)return c;
+  try{const sw=Math.round(nw*TRIM[2]),sh=Math.round(nh*TRIM[3]);const k=Math.min(1,2600/Math.max(sw,sh));
+    c=document.createElement('canvas');c.width=Math.max(1,Math.round(sw*k));c.height=Math.max(1,Math.round(sh*k));
+    c.getContext('2d').drawImage(img,Math.round(nw*TRIM[0]),Math.round(nh*TRIM[1]),sw,sh,0,0,c.width,c.height);
+    c.naturalWidth=c.width;c.naturalHeight=c.height;c._tfTrim=1;c._src=nw+'x'+nh;TC.set(img,c);return c;}
+  catch(e){return img;}}
+window.tfTrimmed=trimmed;
+if(typeof fxImg==='function'){const _f=fxImg;fxImg=function(img){const a=[...arguments];a[0]=trimmed(img);return _f.apply(this,a);};}
+if(typeof drawPhoto==='function'){const _d=drawPhoto;drawPhoto=function(img){const a=[...arguments];a[0]=trimmed(img);return _d.apply(this,a);};}
+
+/* ---------- 2) words: what is written where (never the same thing twice) ---------- */
+function headText(sc){
+  if(!sc)return'';if(LIVE)return sc.text;if(sc.special)return settings.brand||'';
+  if(sc.isChapter)return clean(sc.chapterTitle);
+  if(isDetails(sc))return'এবার বিস্তারিত খবর';
+  return clean(sc.chapterTitle||PL(sc).head||scHead(sc));}
+const CAT_BN={breaking:'ব্রেকিং',fire:'অগ্নিকাণ্ড',flood:'বন্যা',weather:'আবহাওয়া',road:'সড়ক',crowd:'আন্দোলন',court:'আইন-আদালত',hospital:'স্বাস্থ্য',election:'নির্বাচন',sports:'খেলা',parliament:'রাজনীতি',price:'বাজার',money:'অর্থনীতি',factory:'শিল্প',village:'কৃষি',school:'শিক্ষা',phone:'প্রযুক্তি',office:'কর্মক্ষেত্র'};
+function chipText(sc){
+  if(isDetails(sc))return'পরের খবর';
+  if(sc.headBlock&&!sc.isChapter)return'শিরোনাম '+toBn(pad(Math.max(1,sc.headIdx||1)));
+  const pl=clean(sc.localPlaceBD||sc.localPlace);if(pl&&pl.length<=14)return pl;
+  const c=(sc.cats||[])[0];if(c&&CAT_BN[c[0]])return CAT_BN[c[0]];
+  return'সর্বশেষ';}
+// a short phrase that carries the meaning: the part just before the verb ("অসংখ্য গুলির ক্ষতচিহ্ন"),
+// or the words starting at a number ("১১ দলের বৈঠকে অনুপস্থিত")
+const AUX=new Set(['ছিল','ছিলেন','হয়েছে','হয়েছেন','হয়','হবে','হচ্ছে','হচ্ছেন','হলো','হল','গেছে','গিয়েছে','করেছে','করেছেন','করে','করেন','করবে','করা','করছে','দেখা','প্রকাশ','পেয়েছে','বলেন','বলেছেন','বলে','বলা','জানান','জানিয়েছেন','জানিয়েছে','জানা','দাবি','আছে','রয়েছে','দিয়েছে','দেন','দেয়া','দেওয়া','নিয়েছে','পড়েছে','উঠেছে','চলছে','যায়','যাবে','গেল','পারে','পারেন','হয়নি','নিহত','আহত']);
+const END_STOP=new Set(['এ','এই','সে','তা','কথা','পর','জন্য','সময়','এক','ও','এবং','থেকে','নিয়ে','সঙ্গে','বলে','যে','বিষয়ে','মধ্যে','তবে','কিন্তু','আজ']);
+const trimEnd=a=>{while(a.length&&END_STOP.has(a[a.length-1]))a.pop();return a;};
+function pickWin(ws,maxL=24){let out=[];for(let i=ws.length-1;i>=0;i--){const n=[ws[i],...out];if(n.join(' ').length>maxL&&out.length>=2)break;out=n;if(out.length>=4)break;}
+  while(out.length>2&&END_STOP.has(out[0]))out.shift();return out.join(' ');}
+function tailPhrase(sent){const ws=clean(sent).replace(/[।!?]+$/,'').replace(/[“”"']/g,'').split(' ').filter(Boolean);if(ws.length<3)return'';
+  let j=ws.length;for(let k=ws.length-1;k>=Math.max(0,ws.length-6);k--){if(AUX.has(ws[k].replace(/[,;:]/g,''))){j=k;while(j>0&&AUX.has(ws[j-1]))j--;break;}}
+  let head=ws.slice(0,j);const cut=head.findLastIndex(w=>/[,;:]$/.test(w));if(cut>=0&&head.length-cut-1>=2)head=head.slice(cut+1);
+  head=trimEnd(head.map(w=>w.replace(/[,;:]$/,'')));if(ws[j]==='নেই'||ws[j]==='না')head.push(ws[j]);return head.length>=2?pickWin(head):'';}
+function numPhrase(sent){const m=clean(sent).match(/[০-৯0-9][০-৯0-9,.]*[^\s,।;:]*\s*(?:%|শতাংশ)?(?:\s+[^\s,।;:]+){1,4}/);if(!m)return'';let ws=m[0].split(' ');
+  const k=ws.findIndex((w,i)=>i>0&&AUX.has(w));if(k>0)ws=ws.slice(0,k);ws=trimEnd(ws);return ws.length>=2?ws.join(' '):'';}
+function keyPhrase(sc,avoid){
+  const key=sc.text+'|'+avoid.join('|');if(sc._kpK===key)return sc._kp;
+  const ss=sentences(clean(sc.text)),cand=[];
+  if(PL(sc).tag)cand.push(clean(PL(sc).tag));
+  ss.forEach(s=>{cand.push(numPhrase(s));cand.push(tailPhrase(s));});
+  try{const h=sc.hlx||(typeof pickHL==='function'?pickHL(sc):null);if(h&&h.s&&clean(h.s).length<=30)cand.push(clean(h.s));}catch(e){}
+  let best='';for(const c of cand){if(!c||c.length<5)continue;if(/শিরোনাম|বিস্তারিত/.test(c))continue;if(avoid.some(a=>same(a,c)))continue;best=c;break;}
+  sc._kpK=key;sc._kp=best;return best;}
+function chapterOf(sc){const i=sIdx(sc);for(let k=i;k>=0;k--)if(scenes[k].isChapter&&!scenes[k].special)return scenes[k];return null;}
+function chapterScenes(ch){const i=scenes.indexOf(ch),out=[];if(i<0)return out;for(let k=i+1;k<scenes.length;k++){const s=scenes[k];if(s.isChapter)break;out.push(s);}return out;}
+function chapterImgs(ch){const out=[];chapterScenes(ch).forEach(s=>{const im=scImg(s);if(im&&!out.includes(im))out.push(im);});
+  if(!out.length){const i=scenes.indexOf(ch);for(let k=i+1;k<scenes.length&&!out.length;k++){const im=scImg(scenes[k]);if(im)out.push(im);}}
+  if(!out.length&&GALLERY.length){const g=GALLERY[(ch.chapterNo||0)%GALLERY.length];if(g&&g.img)out.push(g.img);}
+  return out;}
+
+/* ---------- 3) the animated headline ---------- */
+const LC=new Map();
+function headLayout(s,maxW,avail){const k=s+'|'+maxW+'|'+avail;const hit=LC.get(k);if(hit)return hit;
+  let size=Math.min(86,Math.max(40,avail/2.5)),lines=wrapLines(s,maxW,size,700);
+  while(size>32&&lines.length*size*1.24>avail){size-=3;lines=wrapLines(s,maxW,size,700);}
+  const maxL=Math.max(1,Math.floor(avail/(size*1.24)));if(lines.length>maxL){lines=lines.slice(0,maxL);lines[maxL-1]+='…';}
+  const sp=tw(' ',size,700);const L=lines.map(l=>{let x=0;return l.split(' ').map(w=>{const ww=tw(w,size,700);const o={w,x,ww};x+=ww+sp;return o;});});
+  const r={size,L};if(LC.size>300)LC.delete(LC.keys().next().value);LC.set(k,r);return r;}
+function headStart(sc,head){if(sc._h15===head&&sc._hs15!=null)return sc._hs15;const i=sIdx(sc);let s=sc.start||0;
+  for(let k=i-1;k>=0;k--){const p=scenes[k];if(headText(p)!==head)break;s=p.start||0;}sc._h15=head;sc._hs15=s;return s;}
+const CYC=6.5;   // one round: come in → marker runs over the words → go out
+function drawHead(sc,T,head,x0,br,avail,MW,col){
+  if(!head||avail<40)return;col=col||'#fff';
+  const {size,L}=headLayout(head,MW-x0*2,avail);const lh=size*1.24;const y0=br+(avail-L.length*lh)/2+size*.95;
+  const lt=LIVE?99:Math.max(0,T-headStart(sc,head));const cyc=Math.floor(lt/CYC),ct=lt-cyc*CYC;
+  const v=(hash(head)+cyc)%4;const all=L.flat(),n=all.length;
+  const inEnd=Math.min(1.3,.25+n*.07)+.45,outAt=CYC-.42;
+  let wi=0;
+  // marker (after the words came in)
+  const mt=(ct-inEnd)/(outAt-inEnd-.3);
+  if(mt>0&&mt<1&&n>1&&!sc.special){const f=mt*n,a=Math.min(n-1,Math.floor(f)),fr=eio(Math.min(1,(f-a)*2.2));const b=Math.min(n-1,a+1);
+    const pos=[];L.forEach((ln,li)=>ln.forEach(o=>pos.push({x:x0+o.x,y:y0+li*lh,w:o.ww})));
+    const A=pos[a],B=fr>0&&b!==a?pos[b]:A;const sameLine=A.y===B.y;const mx=sameLine?A.x+(B.x-A.x)*fr:(fr<.5?A.x:B.x),mw=sameLine?A.w+(B.w-A.w)*fr:(fr<.5?A.w:B.w),my=sameLine?A.y:(fr<.5?A.y:B.y);
+    const fade=Math.min(1,mt*8,(1-mt)*8);ctx.save();ctx.globalAlpha*=fade;
+    if(cyc%2===0){rr(mx-10,my-size*.86,mw+20,size*1.08,8,C.red);}else{rect(mx-2,my+size*.16,mw+4,Math.max(5,size*.09),'#FFD21F');}
+    ctx.restore();}
+  L.forEach((ln,li)=>ln.forEach(o=>{const i=wi++;const d=.12+i*Math.min(.07,1/Math.max(1,n));
+    let p=LIVE?1:eo(prog(ct,d,.42));const q=LIVE?0:eio(prog(ct,outAt+i*.012,.3));
+    if(cyc===0&&lt<d)p=0;
+    const a=p*(1-q);if(a<=0)return;
+    const x=x0+o.x,y=y0+li*lh+Math.sin(lt*2.1-i*.55)*2.2;ctx.save();ctx.globalAlpha*=a;
+    if(v===0){text(o.w,x,y+(1-p)*30-q*18,size,col,'left',700);}
+    else if(v===1){text(o.w,x-(1-p)*60+q*40,y,size,col,'left',700);}
+    else if(v===2){const s=.45+.55*back(p);ctx.translate(x+o.ww/2,y-size*.35);ctx.scale(s,s);text(o.w,-o.ww/2,size*.35,size,col,'left',700);}
+    else{ctx.beginPath();ctx.rect(x-4,y-size*1.05,o.ww+8,size*1.45);ctx.clip();text(o.w,x,y+(1-p)*size*1.1-q*size*1.1,size,col,'left',700);}
+    ctx.restore();}));
+  // a soft light sweep over the headline once per round
+  const sp=prog(ct,inEnd+.1,.9);if(sp>0&&sp<1){const sx=x0-200+sp*(MW+400);ctx.save();ctx.globalCompositeOperation='lighter';const g=ctx.createLinearGradient(sx-120,0,sx+120,0);g.addColorStop(0,'rgba(255,255,255,0)');g.addColorStop(.5,'rgba(255,255,255,.07)');g.addColorStop(1,'rgba(255,255,255,0)');ctx.fillStyle=g;ctx.fillRect(sx-120,br+8,240,avail-16);ctx.restore();}
+}
+
+/* ---------- 4) the living photo in the picture band ---------- */
+const MOVES=6;
+function livePhoto(img,x,y,w,h,t,dur,m,o={}){
+  const k=clamp(t/Math.max(1,dur)),e=eio(k),br=Math.sin(t*.8)*.012;
+  let z=1.3,px=0,py=0;const X=w*.09,Y=h*.07;
+  if(m===0){px=X*(1-2*e);}
+  else if(m===1){px=-X*(1-2*e);}
+  else if(m===2){z=1.2+.26*e;px=-X*.3*e;py=-Y*.3*e;}
+  else if(m===3){z=1.48-.24*e;px=X*.3*(1-e);}
+  else if(m===4){px=X*(1-2*e)*.8;py=Y*(1-2*e)*.8;}
+  else{z=1.26+.16*e;px=X*.6*Math.sin(e*Math.PI-1.57);}
+  z*=1+br;px+=Math.sin(t*.55)*w*.006;py+=Math.cos(t*.47)*h*.008;
+  fxImg(img,x,y,w,h,{z,px,py,filter:o.filter||'saturate(1.08) contrast(1.06) brightness(1.02)',noTint:true});}
+function lightLeak(x,y,w,h,t,seed){ctx.save();ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();ctx.globalCompositeOperation='screen';
+  const cx=x+w*(.5+.45*Math.sin(t*.35+seed)),cy=y+h*(.35+.25*Math.cos(t*.27+seed));const g=ctx.createRadialGradient(cx,cy,0,cx,cy,w*.55);
+  g.addColorStop(0,'rgba(255,170,90,.16)');g.addColorStop(1,'rgba(255,170,90,0)');ctx.fillStyle=g;ctx.fillRect(x,y,w,h);ctx.restore();}
+function shadeBand(x,y,w,h,a0,a1){const g=ctx.createLinearGradient(0,y,0,y+h);g.addColorStop(0,`rgba(0,0,0,${a0})`);g.addColorStop(.45,'rgba(0,0,0,0)');g.addColorStop(.6,'rgba(0,0,0,0)');g.addColorStop(1,`rgba(0,0,0,${a1})`);ctx.fillStyle=g;ctx.fillRect(x,y,w,h);}
+function chip(s,x,y,t,fs=30,col=C.red){if(!s)return 0;const p=back(prog(t,.15,.45));if(p<=0)return 0;const w=tw(s,fs,700)+64,h=fs+26;
+  ctx.save();ctx.translate(x,y);ctx.scale(p,p);ctx.globalAlpha*=Math.min(1,p);rr(0,0,w,h,h/2,col);
+  if(Math.floor(t*2)%2===0)circ(24,h/2,7,'#fff');else circ(24,h/2,7,'rgba(255,255,255,.45)');text(s,42,h/2+fs*.36,fs,'#fff','left',700);ctx.restore();return w;}
+// big key phrase on the photo: white card, words come in one by one, red bar, light sweep
+function bigPhrase(s,x,y,maxW,t,v){if(!s)return;const fs0=62;let fs=fs0,lines=wrapLines(s,maxW-60,fs,700);while(lines.length>2&&fs>40){fs-=4;lines=wrapLines(s,maxW-60,fs,700);}lines=lines.slice(0,2);
+  const lw=Math.max(...lines.map(l=>tw(l,fs,700))),bw=lw+60,lh=fs*1.25,bh=lines.length*lh+34,by=y-bh;
+  const p=eo(prog(t,.45,.5));if(p<=0)return;
+  ctx.save();ctx.beginPath();ctx.rect(x-20,by-20,(bw+40)*p,bh+40);ctx.clip();
+  ctx.shadowColor='rgba(0,0,0,.45)';ctx.shadowBlur=30;ctx.shadowOffsetY=10;rr(x,by,bw,bh,10,v%2?'#FFD21F':'rgba(255,255,255,.97)');ctx.shadowBlur=0;ctx.shadowOffsetY=0;
+  rect(x,by,12,bh,C.red);
+  let wi=0;lines.forEach((l,li)=>{let xx=x+34;l.split(' ').forEach(w=>{const q=eo(prog(t,.6+wi*.09,.35));wi++;const ww=tw(w+' ',fs,700);if(q>0){ctx.save();ctx.globalAlpha*=q;text(w,xx,by+20+li*lh+fs*.95+(1-q)*16,fs,'#111318','left',700);ctx.restore();}xx+=ww;});});
+  const sp=((t-1.6)%3.2)/1.2;if(t>1.6&&sp>0&&sp<1){const sx=x+sp*(bw+240)-120;const g=ctx.createLinearGradient(sx-90,0,sx+90,0);g.addColorStop(0,'rgba(255,255,255,0)');g.addColorStop(.5,'rgba(255,255,255,.55)');g.addColorStop(1,'rgba(255,255,255,0)');ctx.fillStyle=g;ctx.fillRect(sx-90,by,180,bh);}
+  ctx.restore();}
+function isStudio(sc,t){let shot=sc.shot||'field';if(sc.cutAt!=null&&t>=sc.dur*sc.cutAt)shot='field';return shot!=='field'&&typeof STUDIO!=='undefined'&&!!STUDIO[shot];}
+function wants3D(sc){const m=settings.fx3d||'off';if(m==='off'||sc.fxv==null)return false;const d3=[...(window.tfFxB||[]),...(window.tfFx3D||[])];return d3.includes(sc.fxv);}
+function band(sc,T,t,top,MW,sh){
+  if(settings.vPro===false||!sc||LIVE||sc.special)return false;
+  if(sc.isChapter)return bandChapter(sc,T,t,top,MW,sh);
+  const img=scImg(sc);if(!img||isStudio(sc,t)||wants3D(sc))return false;
+  const o=(typeof overrides!=='undefined'&&overrides[sc.raw])||{};if(o.fxv!=null)return false;
+  const i=sIdx(sc),m=(i*5+(sc.seed||0))%MOVES,dur=sc.dur||4;
+  ctx.save();ctx.beginPath();ctx.rect(0,top,MW,sh);ctx.clip();
+  rect(0,top,MW,sh,'#0B0E18');
+  // entrance: the photo slides in with a quick zoom, a red line crosses
+  const ip=eo(prog(t,0,.38));ctx.globalAlpha=Math.min(1,.25+ip);ctx.translate((1-ip)*MW*.18,0);
+  livePhoto(img,0,top,MW,sh,t,dur,m);ctx.setTransform(Q,0,0,Q,0,0);ctx.globalAlpha=1;
+  if(ip<1){rect(MW*ip-10,top,10,sh,C.red);}
+  lightLeak(0,top,MW,sh,T,i);shadeBand(0,top,MW,sh,.35,.72);
+  const head=headText(sc),avoid=[head,clean(sc.chapterTitle),HEAD_T];
+  let phrase='';if(isDetails(sc)){const nx=scenes.find(s=>s.isChapter&&!s.special&&!isHeadCh(s));phrase=nx?shortText(clean(nx.chapterTitle),40):'';}
+  else phrase=keyPhrase(sc,avoid);
+  chip(chipText(sc),36,top+34,t);
+  bigPhrase(phrase,36,top+sh-40,MW-72,t,i);
+  ctx.restore();return true;}
+// story / headline card: photo behind, number badge, no repeated title
+function bandChapter(sc,T,t,top,MW,sh){
+  const ims=chapterImgs(sc);if(!ims.length)return false;const head=isHeadCh(sc);
+  ctx.save();ctx.beginPath();ctx.rect(0,top,MW,sh);ctx.clip();rect(0,top,MW,sh,'#0B0E18');
+  const per=head&&ims.length>1?Math.max(.9,(sc.dur||3)/ims.length):99,k=Math.min(ims.length-1,Math.floor(t/per)),lt=t-k*per;
+  const ip=eo(prog(t,0,.4));ctx.globalAlpha=ip;livePhoto(ims[k],0,top,MW,sh,t,sc.dur||3,(sIdx(sc)+k)%MOVES);ctx.globalAlpha=1;
+  if(k>0&&lt<.3){ctx.save();ctx.globalAlpha=1-lt/.3;livePhoto(ims[k-1],0,top,MW,sh,t,sc.dur||3,(sIdx(sc)+k-1)%MOVES);ctx.restore();}
+  const g=ctx.createLinearGradient(0,0,MW,0);g.addColorStop(0,'rgba(8,10,20,.82)');g.addColorStop(.6,'rgba(8,10,20,.35)');g.addColorStop(1,'rgba(8,10,20,.15)');ctx.fillStyle=g;ctx.fillRect(0,top,MW,sh);
+  lightLeak(0,top,MW,sh,T,sc.chapterNo||1);
+  const lp=eo(prog(t,.05,.9));ctx.save();ctx.setLineDash([18,12]);line(0,top+sh*.72,MW*lp,top+sh*.72,'rgba(255,255,255,.55)',3);ctx.restore();
+  if(head){
+    const n=scenes.filter(s=>s.headBlock&&!s.isChapter&&!isDetails(s)).length;
+    chip('আজকের প্রধান খবর',44,top+46,t,34);
+    const p=back(prog(t,.25,.6));if(p>0){ctx.save();ctx.globalAlpha=Math.min(1,p);const fs=150;text(toBn(n||ims.length),60,top+sh*.62,fs*Math.min(1,p),'#fff','left',700);
+      text('টি শিরোনাম',70+tw(toBn(n||ims.length),fs,700)+10,top+sh*.62-8,54,'#fff','left',700);ctx.restore();}
+    // the "list" sign: three lines come in one by one
+    [[0,260],[1,200],[2,230]].forEach(([i,w])=>{const q=eo(prog(t,.4+i*.14,.45));if(q<=0)return;const yy=top+sh*.78+i*0+0;const x=MW-360,y=top+120+i*86;ctx.save();ctx.globalAlpha=q;circ(x+16,y+18,16,C.red);rr(x+48,y+2,w*q,32,16,'rgba(255,255,255,.92)');ctx.restore();});
+  }else{
+    const chs=scenes.filter(s=>s.isChapter&&!s.special&&!isHeadCh(s)),no=Math.max(1,chs.indexOf(sc)+1),tot=Math.max(1,chs.length);
+    chip('খবর '+toBn(pad(no))+' / '+toBn(pad(tot)),44,top+46,t,34);
+    const cp=back(prog(t,.15,.6)),R=150,cx=MW-200,cy=top+sh*.5;if(cp>0){circ(cx,cy,R*cp,C.red);ctx.save();ctx.strokeStyle='rgba(255,255,255,.6)';ctx.lineWidth=4;ctx.beginPath();ctx.arc(cx,cy,R*cp+16,-1.57,-1.57+6.283*eo(prog(t,.3,1.4)));ctx.stroke();ctx.restore();
+      const np=eo(prog(t,.35,.5));if(np>0){ctx.save();ctx.globalAlpha=np;text(toBn(pad(no)),cx,cy+62+(1-np)*30,170,'#fff','center',700);ctx.restore();}}
+    const sub=clean(sc.localPlaceBD||sc.localPlace||'');const pl=(chapterScenes(sc)[0]||{});const where=clean(pl.localPlaceBD||pl.localPlace||'');
+    const tag=where||sub;if(tag){const q=eo(prog(t,.5,.5));if(q>0){ctx.save();ctx.globalAlpha=q;circ(66,top+sh*.62-16,14,C.red);circ(66,top+sh*.62-16,5,'#fff');text(tag,92,top+sh*.62,44,'#fff','left',700);ctx.restore();}}
+  }
+  ctx.restore();return true;}
+
+/* ---------- 5) the empty space under a story / headline card: the points of that news ---------- */
+function fill(sc,T,t,by0,by1,MW){
+  if(settings.vPro===false||!sc||!sc.isChapter||sc.special||LIVE)return false;
+  let items=[],title='';
+  if(isHeadCh(sc)){title='এই বুলেটিনে';items=scenes.filter(s=>s.headBlock&&!s.isChapter&&!isDetails(s)).map(s=>shortText(clean(s.text).replace(/।$/,''),58));}
+  else{title='এই খবরে যা থাকছে';const head=clean(sc.chapterTitle);items=chapterScenes(sc).map(s=>{const p=keyPhrase(s,[head,HEAD_T]);if(p&&p.length>=10)return p;return shortText(clean(sentences(s.text)[0]||s.text).replace(/।$/,''),48);}).filter(Boolean);}
+  items=items.filter((x,i,a)=>x&&a.findIndex(y=>same(x,y))===i).slice(0,3);if(!items.length)return false;
+  const fs=items.length>2?38:42,lh=fs*1.3,maxW=MW-190;const rows=items.map(s=>{let l=wrapLines(s,maxW,fs,700);if(l.length>2){l=l.slice(0,2);l[1]+='…';}return l;});
+  const gap=26,tH=60,blockH=tH+rows.reduce((a,l)=>a+l.length*lh+gap,0)-gap;let y=(by0+by1)/2-blockH/2;
+  const tp=eo(prog(t,.15,.45));ctx.save();ctx.globalAlpha=tp;rect(MW/2-45,y,90*tp,6,C.red);text(title,MW/2,y+46,30,C.mid,'center',700);ctx.restore();y+=tH+10;
+  rows.forEach((l,i)=>{const p=eo(prog(t,.4+i*.32,.45));const h=l.length*lh;if(p>0){ctx.save();ctx.globalAlpha=p;const x=70+(1-p)*-50;
+      rr(x,y-6,52,52,12,i===0?C.red:C.ink);text(toBn(i+1),x+26,y+34,30,'#fff','center',700);
+      l.forEach((ln,j)=>text(ln,x+76,y+fs*.92+j*lh,fs,C.ink,'left',700));
+      const ul=eo(prog(t,.7+i*.32,.6));rect(x+76,y+h+4,Math.min(maxW,tw(l[l.length-1],fs,700))*ul,4,'rgba(232,64,28,.55)');ctx.restore();}
+    y+=h+gap;});
+  return true;}
+
+/* ---------- 6) the vertical page (web / phone): draw the new header and picture band on top ---------- */
+function topBar(MW,top){const br=top<300?78:120;let x=44;rect(0,0,MW,top-8,C.ink);noiseOver(MW,top-8);
+  if(logoImg){x+=logoDraw(44,13,br-26)+18;}
+  const bs=top<300?30:38;if(settings.brand)text(settings.brand,x,br/2+bs*.36,bs,'#fff');
+  const ds=settings.style==='news'?settings.date:'';if(ds)text(ds,MW-44,br/2+10,top<300?22:28,'rgba(255,255,255,.75)','right',600);return br;}
+window.tfV15={headText,head:drawHead,band,fill,keyPhrase,same,trimmed};
+if(typeof composeV==='function'){const _cv=composeV;composeV=function(sc,T,t){
+  _cv.apply(this,arguments);
+  if(settings.vPro===false||LIVE||!sc)return;
+  try{const MW=ASPECTS[settings.aspect][0],MH=ASPECTS[settings.aspect][1];if(MH<=MW)return;ctx=mctx;mctx.setTransform(Q,0,0,Q,0,0);
+    const sh=Math.round(1080*MW/1920),free=MH-sh,top=Math.round(free*(MH>1500?.42:.45));
+    const br=topBar(MW,top);drawHead(sc,T,headText(sc),44,br,top-br-28,MW);
+    if(band(sc,T,t,top,MW,sh)){rect(0,top,MW*(total?T/total:0),7,C.red);line(0,top+sh,MW,top+sh,C.ink,4);}
+    const tkH=MH>1500?78:60,tkY=MH>1500?MH-250:MH-tkH;fill(sc,T,t,top+sh+20,(settings.ticker?tkY:MH)-20,MW);}
+  catch(e){console.warn('tf15',e);}finally{ctx=sctx;}};}
+
+/* ---------- 7) wide (16:9) too: no repeated text, and the story card gets a photo ---------- */
+if(typeof fxHead==='function'){const _h=fxHead;fxHead=function(sc){if(sc&&!sc.isChapter&&sc.headBlock){if(isDetails(sc))return'এবার বিস্তারিত খবর';return clean(PL(sc).head||sc.text).replace(/।$/,'');}return _h.apply(this,arguments);};}
+if(typeof drawHL==='function'){const _hl=drawHL;drawHL=function(sc){const h=sc&&sc.hlx;if(h&&h.s&&(isDetails(sc)||/শিরোনাম/.test(h.s)||same(h.s,sc.chapterTitle)))return;return _hl.apply(this,arguments);};}
+function chapter16(sc,t){
+  if(settings.vPro===false||!sc||sc.special)return false;const ims=chapterImgs(sc);if(!ims.length)return false;const head=isHeadCh(sc);
+  rect(0,0,W,H,'#0B0E18');livePhoto(ims[0],0,0,W,H,t,sc.dur||3,(sc.chapterNo||0)%MOVES);
+  const g=ctx.createLinearGradient(0,0,W,0);g.addColorStop(0,'rgba(8,10,20,.9)');g.addColorStop(.55,'rgba(8,10,20,.55)');g.addColorStop(1,'rgba(8,10,20,.2)');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+  const chs=scenes.filter(s=>s.isChapter&&!s.special&&!isHeadCh(s));
+  mono(head?'আজকের প্রধান খবর':`${settings.style==='news'?'STORY':'CHAPTER'} ${pad(Math.max(1,chs.indexOf(sc)+1))} / ${pad(Math.max(1,chs.length))}`,150,190,24,'rgba(255,255,255,.85)');
+  const lp=eo(prog(t,.05,.9));ctx.save();ctx.setLineDash([22,16]);line(0,560,W*lp,560,'rgba(255,255,255,.6)',3);ctx.restore();
+  const cp=back(prog(t,.1,.7));if(cp>0){circ(1500,540,250*cp,'rgba(232,64,28,.92)');const np=eo(prog(t,.3,.6));if(np>0){ctx.save();ctx.globalAlpha=np;
+    if(head){[0,1,2].forEach(i=>{const q=eo(prog(t,.35+i*.14,.45));circ(1390,450+i*90,14,'#fff');rr(1425,436+i*90,(200-i*30)*q,30,15,'#fff');});}
+    else text(toBn(pad(Math.max(1,chs.indexOf(sc)+1))),1500,640,300,'#fff','center',700);ctx.restore();}}
+  const lines=wrapLines(clean(sc.chapterTitle),1050,110).slice(0,3);const y0=lines.length===1?600:lines.length===2?500:420;
+  lines.forEach((l,i)=>{const p=eo(prog(t,.25+i*.18,.6));if(p<=0)return;const x=150-(1-p)*220,y=y0+i*150;ctx.save();ctx.globalAlpha=p;if(i%2===1){const w=tw(l,110);rect(x-22,y-104,w+44,140,C.red);}text(l,x,y,110,'#fff');ctx.restore();});
+  return true;}
+window.tfV15.chapter16=chapter16;
+try{const CH=TPL.chapter,_o=CH.draw;CH.draw=function(sc,t){try{if(chapter16(sc,t))return;}catch(e){console.warn('tf15 card',e);}return _o.apply(this,arguments);};}catch(e){}
+try{dirty=true;}catch(e){}
+})();
+</script><!--/tf15-->
 
 </body>
 </html>
