@@ -6967,11 +6967,49 @@ const D=document;
 if(typeof NW==='undefined'||!D.getElementById('nwLive'))return;
 const NW_FEED='https://raw.githubusercontent.com/taiful666/TFCRFBPOSTMAKERAIMOBILE/live-news/news.json';
 const NW_SRC={prothomalo:'প্রথম আলো',jamuna:'যমুনা টিভি',kalbela:'কালবেলা',bdnews24:'বিডিনিউজ২৪',jugantor:'যুগান্তর',kalerkantho:'কালের কণ্ঠ',samakal:'সমকাল',somoy:'সময় টিভি',jagonews:'জাগো নিউজ',dailystarbn:'ডেইলি স্টার বাংলা',ittefaq:'ইত্তেফাক',bdpratidin:'বাংলাদেশ প্রতিদিন',rtv:'আরটিভি',channel24:'চ্যানেল ২৪',ekattor:'একাত্তর টিভি',ntv:'এনটিভি',channeli:'চ্যানেল আই',dhakapost:'ঢাকা পোস্ট',banglatribune:'বাংলা ট্রিবিউন',banglanews24:'বাংলানিউজ২৪',risingbd:'রাইজিংবিডি',ajkerpatrika:'আজকের পত্রিকা',deshrupantor:'দেশ রূপান্তর',nayadiganta:'নয়া দিগন্তে',manabzamin:'মানবজমিন',inqilab:'ইনকিলাব',bbcbangla:'বিবিসি বাংলা',dailystar:'দ্য ডেইলি স্টার',google:'গুগল নিউজ'};
-if(!NW.src)NW.src='all';
+if(!NW.src||NW.src==='all')NW.src='hot';
 NW.items=[];NW.updated=null;NW.shown=40;NW.cur=null;NW.loading=false;NW.view=[];if(!NW.refresh)NW.refresh=10;
 const q=s=>D.querySelector(s);
 const SPIN=()=>q('#nwRefresh');
 function stat(t){const e=q('#nwStat');if(e)e.textContent=t;}
+/* ---- "গুরুত্বপূর্ণ দেশের খবর": Bangladesh first, hot news first, no sports / entertainment ---- */
+const HOT=(function(){
+  const SPORT=/খেলা(?!পি)|খেলোয়াড়|ক্রিকেট|ফুটবল|হকি|কাবাডি|বিপিএল|আইপিএল|বিশ্বকাপ|ম্যাচ|টুর্নামেন্ট|প্রিমিয়ার লিগ|লা লিগা|চ্যাম্পিয়নস লিগ|ফিফা|আইসিসি|ওয়ানডে|টি-?টোয়েন্টি|টি২০|স্কোয়াড|অলিম্পিক|এশিয়া কাপ|উইকেট|ব্যাটার|ব্যাটসম্যান|বোলার|মেসি|রোনালদো|নেইমার|বার্সেলোনা|রিয়াল মাদ্রিদ|ম্যানচেস্টার|লিভারপুল|চেলসি|আর্সেনাল|ফর্মুলা ওয়ান|টেনিস|গলফ|অ্যাথলেট|সেমিফাইনাল|কোয়ার্টার ফাইনাল|\b(?:cricket|football|sports?|fifa|icc|bpl|ipl)\b/i;
+  const ENT=/বিনোদন|চলচ্চিত্র|সিনেমা|নাটকে|নাটকের|অভিনেত্রী|অভিনেতা|নায়িকা|বলিউড|টালিউড|হলিউড|ঢালিউড|ওটিটি|ওয়েব সিরিজ|শোবিজ|তারকা|সেলিব্রিটি|গায়ক|গায়িকা|কনসার্ট|ফ্যাশন|রাশিফল|রেসিপি|লাইফস্টাইল|মিউজিক|ট্রেলার|টিজার|বক্স অফিস|রিয়েলিটি শো|সুন্দরী প্রতিযোগিতা|ধারাবাহিক নাটক|\b(?:bollywood|hollywood|movie|film|celebrity|showbiz)\b/i;
+  const FOREIGN=/যুক্তরাষ্ট্র|আমেরিকা|ট্রাম্প|বাইডেন|ইসরায়েল|ইসরাইল|গাজা|ফিলিস্তিন|ইরান|ইউক্রেন|রাশিয়া|পুতিন|চীন|ভারত|পাকিস্তান|আফগানিস্তান|সিরিয়া|লেবানন|ইরাক|ইয়েমেন|তুরস্ক|সৌদি|নেপাল|শ্রীলঙ্কা|মিয়ানমার|ব্রিটেন|ফ্রান্স|জার্মান|জাপান|কানাডা|অস্ট্রেলিয়া|ইউরোপ|নেতানিয়াহু|হামাস|হিজবুল্লাহ|ন্যাটো|ভেনেজুয়েলা|মার্কিন|ইউরোপীয়|দক্ষিণ কোরিয়া|উত্তর কোরিয়া|তাইওয়ান|মালয়েশিয়া|দুবাই|আরব আমিরাত|লন্ডন|ওয়াশিংটন|নয়াদিল্লি|দিল্লি|কলকাতা|ইসলামাবাদ|তেহরান|মস্কো|বেইজিং/;
+  const BD=/বাংলাদেশ|দেশে|দেশের|ঢাকা|চট্টগ্রাম|রাজশাহী|খুলনা|সিলেট|বরিশাল|রংপুর|ময়মনসিংহ|কুমিল্লা|নারায়ণগঞ্জ|গাজীপুর|বগুড়া|যশোর|কক্সবাজার|ফরিদপুর|টাঙ্গাইল|নোয়াখালী|ফেনী|পাবনা|দিনাজপুর|জেলা|উপজেলা|ইউনিয়ন|বিএনপি|আওয়ামী|জামায়াত|শিবির|ছাত্রদল|ছাত্রলীগ|এনসিপি|জাতীয় পার্টি|সংসদ|অন্তর্বর্তী|উপদেষ্টা|ইউনূস|তারেক|হাসিনা|খালেদা|নির্বাচন কমিশন|পুলিশ|র‍্যাব|র্যাব|বিজিবি|আনসার|হাইকোর্ট|সুপ্রিম কোর্ট|আপিল বিভাগ|দুদক|সচিবালয়|গণঅভ্যুত্থান|রোহিঙ্গা|গার্মেন্টস|পোশাকশ্রমিক|পোশাক শ্রমিক|মেট্রোরেল|\bbangladesh\b/i;
+  const HOTW=/সংঘাত|সংঘর্ষ|হামলা|হামলায়|নিহত|গুলি|গুলিবিদ্ধ|গোলাগুলি|গ্রেপ্তার|গ্রেফতার|মামলা|হত্যা|খুন|লাশ|আগুন|অগ্নিকাণ্ড|বিস্ফোরণ|বিক্ষোভ|অবরোধ|হরতাল|ধর্মঘট|আন্দোলন|সমাবেশ|রাজনীতি|রাজনৈতিক|নির্বাচন|ভোট|তফসিল|সরকার|উপদেষ্টা|মন্ত্রী|সংসদ|দুর্ঘটনা|ধর্ষণ|দুর্নীতি|অনিয়ম|ঘুষ|লুট|চাঁদাবাজি|সন্ত্রাসী|জঙ্গি|অস্থিরতা|উত্তেজনা|কারফিউ|১৪৪ ধারা|রিমান্ড|জামিন|রায়|আদেশ|সংকট|সংকটে|ধস|দাম বাড়|দাম কমল|মূল্যবৃদ্ধি|ডলার|গ্যাস সংকট|লোডশেডিং|ভূমিকম্প|বন্যা|ঘূর্ণিঝড়|মৃত্যু|মারা গেছেন|মারা গেল|আটক|উদ্ধার|হুঁশিয়ারি|আল্টিমেটাম|পদত্যাগ|বরখাস্ত|প্রজ্ঞাপন|অভিযান|ভাঙচুর|সহিংসতা|নির্যাতন|সীমান্ত/;
+  const STOP=new Set(['থেকে','জন্য','হয়েছে','করে','করেছে','বলে','এবং','সঙ্গে','নিয়ে','আরও','এখন','শুরু','কিন্তু','হবে','হচ্ছে','দিয়ে','পর্যন্ত','করার','করা','গেল','দিল','নেই','তার','তাঁর','এই','এক','একটি','কোনো','কেন','কী','কি']);
+  const stems=t=>[...new Set(String(t).split(/[^\p{L}\p{M}\p{N}]+/u).filter(w=>w.length>=3&&!STOP.has(w)).map(w=>w.slice(0,4)))];
+  const MIXED=new Set(['bbcbangla','google']);
+  function enrich(items,now){
+    const post=new Map();
+    items.forEach((x,i)=>{x._st=stems(x.title);x._st.forEach(s=>{if(!post.has(s))post.set(s,[]);post.get(s).push(i);});});
+    items.forEach((x,i)=>{
+      const tx=x.title+' '+(x.desc||'').slice(0,160),head=x.title;
+      x.skip=SPORT.test(head)||ENT.test(head)||(SPORT.test(tx)&&!BD.test(head)&&!HOTW.test(head))||ENT.test(tx)&&!HOTW.test(head);
+      const bdHit=BD.test(tx),fgHit=FOREIGN.test(head);
+      x.bd=bdHit||(!fgHit&&!MIXED.has(x.src));
+      if(fgHit&&!BD.test(head))x.bd=false;
+      // how many different papers carry the same story
+      const cnt=new Map();x._st.forEach(s=>(post.get(s)||[]).forEach(j=>{if(j!==i)cnt.set(j,(cnt.get(j)||0)+1);}));
+      const srcs=new Set();cnt.forEach((c,j)=>{if(c>=3&&items[j].src!==x.src)srcs.add(items[j].src);});x.cov=srcs.size;
+      let hw=0;const m=tx.match(new RegExp(HOTW.source,'g'));if(m)hw=Math.min(4,new Set(m).size);
+      const age=x.date?(now-x.date)/3600000:48;
+      const fresh=age<1?4:age<3?3:age<6?2:age<12?1:age<24?0:-3;
+      x.hot=(x.skip||!x.bd)?-1:hw*3+Math.min(8,x.cov*2)+fresh+(BD.test(head)?1:0);
+      x.hotOK=x.hot>=6&&(hw>0||x.cov>=2)&&age<30;
+    });
+  }
+  function pick(items,n,exclude){
+    const out=[],used=[];
+    const L=items.filter(x=>x.hotOK&&!exclude(x)).sort((a,b)=>b.hot-a.hot||(b.date||0)-(a.date||0));
+    for(const x of L){if(out.length>=n)break;const st=new Set(x._st);if(used.some(u=>{let c=0;u.forEach(s=>{if(st.has(s))c++;});return c>=3;}))continue;out.push(x);used.push(st);}
+    return out;
+  }
+  return{enrich,pick};
+})();
+
 async function load(){
   if(NW.loading)return;NW.loading=true;stat('খবর আনা হচ্ছে…');const sp=SPIN();if(sp)sp.classList.add('spin');
   try{
@@ -6980,7 +7018,7 @@ async function load(){
     const out=[],seen=new Set();
     Object.entries(j.sources||{}).forEach(([id,s])=>(s.items||[]).forEach(it=>{if(!it||!it.title||!it.link)return;const k=nwKey(it.link);if(seen.has(k))return;seen.add(k);
       const d=it.date?new Date(it.date):null;out.push({title:String(it.title).replace(/\s+/g,' ').trim(),link:it.link,img:nwFixImg(it.img),desc:String(it.desc||'').replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim(),date:d&&!isNaN(d)?d.getTime():0,src:id,srcName:id==='google'&&it.gsrc?it.gsrc:(NW_SRC[id]||id)});}));
-    out.sort((a,b)=>(b.date||0)-(a.date||0));
+    out.sort((a,b)=>(b.date||0)-(a.date||0));HOT.enrich(out,j.updated?new Date(j.updated).getTime():Date.now());
     const first=!NW.items.length;const old=new Set(NW.items.map(x=>nwKey(x.link)));
     out.forEach(x=>{x.fresh=!first&&!old.has(nwKey(x.link));});
     NW.items=out;NW.updated=j.updated?new Date(j.updated):new Date();NW.loadedAt=Date.now();
@@ -6990,8 +7028,8 @@ async function load(){
 }
 function statTxt(){if(!NW.updated)return;const n=NW.items.filter(x=>x.fresh).length;const e=q('#nwStat');if(e)e.innerHTML=`${toBn(NW.items.length)}টি খবর · আপডেট ${nwAgo(NW.updated.getTime())}${n?` · <b style="color:#E5391B">নতুন ${toBn(n)}</b>`:''}<small>প্রতি ${toBn(NW.refresh)} মিনিটে নিজে আপডেট হয়</small>`;}
 function chips(){const cnt={};NW.items.forEach(x=>cnt[x.src]=(cnt[x.src]||0)+1);const ids=Object.keys(NW_SRC).filter(id=>cnt[id]);
-  q('#nwChips').innerHTML=[['all','সব']].concat(ids.map(id=>[id,NW_SRC[id]])).map(([id,n])=>`<button data-s="${id}" class="${NW.src===id?'on':''}">${esc(n)}</button>`).join('');}
-function filtered(){const s=(q('#nwQ').value||'').trim().toLowerCase();return NW.items.filter(x=>(NW.src==='all'||x.src===NW.src)&&(!s||x.title.toLowerCase().includes(s)||x.desc.toLowerCase().includes(s)));}
+  q('#nwChips').innerHTML=[['hot','🔥 গুরুত্বপূর্ণ'],['all','সব (খেলা-বিনোদন ছাড়া)']].concat(ids.map(id=>[id,NW_SRC[id]])).map(([id,n])=>`<button data-s="${id}" class="${NW.src===id?'on':''}">${esc(n)}</button>`).join('');}
+function filtered(){const s=(q('#nwQ').value||'').trim().toLowerCase();if(NW.src==='hot'&&!s)return HOT.pick(NW.items,80,()=>false);return NW.items.filter(x=>!x.skip&&(NW.src==='all'||NW.src==='hot'||x.src===NW.src)&&(!s||x.title.toLowerCase().includes(s)||x.desc.toLowerCase().includes(s)));}
 const pos=link=>{const k=nwKey(link);return NW.basket.findIndex(b=>nwKey(b.link)===k)+1;};
 function render(){
   statTxt();const L=filtered();const box=q('#nwList');
@@ -7016,7 +7054,7 @@ q('#nwRefresh').onclick=()=>load();
 q('#nwQ').addEventListener('input',()=>{NW.shown=40;render();});
 q('#nwChips').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;NW.src=b.dataset.s;NW.shown=40;chips();render();});
 q('#nwMore').onclick=()=>{NW.shown+=40;render();};
-q('#nwTop5').onclick=()=>{let n=0;for(const it of NW.view){if(n>=5||NW.basket.length>=30)break;if(!nwInBasket(it.link)){if(toggle(it))n++;else break;}}if(!n)nwToast('ওপরের খবরগুলো আগেই বাছাই করা আছে');};
+q('#nwTop5').onclick=()=>{let n=0;for(const it of HOT.pick(NW.items,40,x=>nwInBasket(x.link))){if(n>=5||NW.basket.length>=30)break;if(!nwInBasket(it.link)){if(toggle(it))n++;else break;}}if(!n)nwToast('ওপরের খবরগুলো আগেই বাছাই করা আছে');};
 q('#nwList').addEventListener('click',e=>{const row=e.target.closest('.nwi');if(!row)return;const it=NW.view[+row.dataset.i];if(!it)return;if(e.target.closest('.eye')){openSheet(it);return;}toggle(it);});
 q('#nwsClose').onclick=closeSheet;q('#nwSheet').addEventListener('click',e=>{if(e.target.id==='nwSheet')closeSheet();});
 q('#nwsUse').onclick=()=>{if(NW.cur){closeSheet();nwUse([NW.cur]);}};
