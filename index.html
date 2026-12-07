@@ -7758,7 +7758,7 @@ const css=D.createElement('style');css.textContent=[
 ].join('');D.head.appendChild(css);
 
 /* last step of "ভিডিও দিয়ে শর্টস": check the numbers, give the headline, make the video */
-const nativeWork=()=>{try{const C=window.Capacitor;return!!(C&&C.isNativePlatform&&C.isNativePlatform()&&(!C.isPluginAvailable||C.isPluginAvailable('TFWork')));}catch(e){return false;}};
+const nativeWork=()=>{try{return!!(window.tfKeepAlive&&window.tfKeepAlive.native&&window.tfKeepAlive.native());}catch(e){return false;}};
 function finishSheet(){
   const old=D.getElementById('tfBVFin');if(old)old.remove();
   if(!vid)return;
@@ -7983,7 +7983,7 @@ try{dirty=true;}catch(e){}
    TF News Studio — v17: the video keeps being made when the screen goes off
    - every export (news from papers, video shorts, normal scripts) goes through exportVideo(), so this one
      place covers them all
-   - Android app: a foreground service with a progress notification + a CPU wake lock keeps the app alive
+   - Android app (native WebView app or Capacitor): a foreground service with a progress notification + a CPU wake lock keeps the app alive
      (same service as the "TF FB Reels & Post Maker" app); a "video ready" notification comes at the end
    - browser: a screen wake lock while the screen is on, progress in the tab title
    The picture itself is recorded by the phone's own video encoder (MediaRecorder), the frames are kept
@@ -7992,7 +7992,13 @@ try{dirty=true;}catch(e){}
 (function TF17(){
 if(window.__tf17)return;window.__tf17=1;
 const D=document;
-function native(){try{const C=window.Capacitor;if(!(C&&C.isNativePlatform&&C.isNativePlatform()))return null;if(C.isPluginAvailable&&!C.isPluginAvailable('TFWork'))return null;return(C.Plugins&&C.Plugins.TFWork)||(C.registerPlugin&&C.registerPlugin('TFWork'))||null;}catch(e){return null;}}
+function native(){
+  try{const C=window.Capacitor;if(C&&C.isNativePlatform&&C.isNativePlatform()&&(!C.isPluginAvailable||C.isPluginAvailable('TFWork'))){const P=(C.Plugins&&C.Plugins.TFWork)||(C.registerPlugin&&C.registerPlugin('TFWork'));if(P)return P;}}catch(e){}
+  try{const A=window.Android;if(A&&typeof A.workStart==='function')return{
+    start:async o=>{A.workStart(String(o.title||''),String(o.text||''));},
+    update:async o=>{A.workUpdate(+o.percent||0,String(o.text||''));},
+    stop:async o=>{A.workStop(!!o.done,String(o.title||''),String(o.text||''));}};}catch(e){}
+  return null;}
 const bn=x=>String(x).replace(/\d/g,d=>'০১২৩৪৫৬৭৮৯'[d]);
 let lock=null,title='',active=false,poll=0,cancelled=false,lastPct=-1;
 async function getLock(){try{if(navigator.wakeLock&&!D.hidden&&!lock){lock=await navigator.wakeLock.request('screen');lock.addEventListener&&lock.addEventListener('release',()=>{lock=null;});}}catch(e){lock=null;}}
@@ -8030,7 +8036,7 @@ try{
     if(ex)begin();
     return r;};
 }catch(e){console.warn('tf17',e);}
-window.tfKeepAlive={begin,end};
+window.tfKeepAlive={begin,end,native};
 })();
 </script><!--/tf17-->
 
