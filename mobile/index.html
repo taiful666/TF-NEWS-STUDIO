@@ -221,7 +221,17 @@ details.help summary{font-weight:600;cursor:pointer}
 <!-- ================= NEWS ================= -->
 <section class="screen" id="s-news">
   <div class="appbar root"><h1>খবর</h1></div>
-  <div class="scroll" id="nwPapers">
+  <div id="nwTabsWrap"><div class="segc" id="nwTabs"><button data-t="live" class="on">লাইভ খবর</button><button data-t="papers">পত্রিকা ও লিংক</button></div></div>
+  <div class="scroll" id="nwLive">
+    <div class="nwstat"><span class="dot"></span><span class="tx" id="nwStat">লোড হচ্ছে…</span><button class="ib" id="nwRefresh" type="button" aria-label="এখনই আপডেট" title="এখনই আপডেট">↻</button></div>
+    <input id="nwQ" type="text" placeholder="খবর খুঁজুন (যেমন: বৃষ্টি, নির্বাচন)" aria-label="খবর খুঁজুন">
+    <div class="chips" id="nwChips"></div>
+    <button id="nwTop5" type="button">＋ ওপরের সেরা ৫টি বাছুন</button>
+    <div class="nwlist" id="nwList"></div>
+    <button class="btn sec sm hidden" id="nwMore" type="button" style="margin:14px auto;display:flex">আরও খবর দেখুন</button>
+    <p class="hint">খবরে চাপ দিলেই বাছাই হবে — যে ক্রমে বাছবেন, ভিডিওতে সেই ক্রমে আসবে। 👁 চাপলে বিস্তারিত। নিচে "ভিডিও বানান" চাপুন।</p>
+  </div>
+  <div class="scroll hidden" id="nwPapers">
     <h2 class="sec" style="margin-top:0">খবরের লিংক পেস্ট করুন</h2>
     <div style="display:flex;gap:8px"><input id="ppLink" type="text" placeholder="https://…" aria-label="খবরের লিংক"><button class="btn sm" id="ppLinkGo" style="flex-shrink:0">＋ যোগ</button></div>
     <h2 class="sec">পত্রিকা খুলে খবর বাছুন</h2>
@@ -500,6 +510,7 @@ details.help summary{font-weight:600;cursor:pointer}
 </div>
 <div class="ov hidden" id="saveOv"><div id="saveTxt" style="font-size:20px;font-weight:700;text-align:center;line-height:1.5">সেভ হচ্ছে…</div><div class="bar"><div id="saveBar"></div></div>
   <div id="saveDone" class="hidden" style="display:flex;flex-direction:column;gap:10px;width:min(320px,90vw);margin-top:10px"><button class="btn" id="shareBtn">শেয়ার করুন</button><button class="btn sec" id="saveOk" style="background:#23252C;color:#fff;border:0">ঠিক আছে</button></div></div>
+<div class="sheet hidden" id="nwSheet"><div class="sb"><div class="grab"></div><div id="nwsImg"></div><div id="nwsTitle"></div><div id="nwsMeta"></div><div id="nwsDesc"></div><div class="acts"><button class="btn" id="nwsUse" type="button">🎬 এই খবর দিয়ে ভিডিও বানান</button><button class="btn sec" id="nwsBasket" type="button"></button><button class="btn sec" id="nwsOpen" type="button">↗ পত্রিকায় পুরোটা পড়ুন</button><button class="btn sec" id="nwsClose" type="button">বন্ধ করুন</button></div></div></div>
 <div class="sheet hidden" id="nwBSheet"><div class="sb"><div class="grab"></div><h2 class="sec" style="margin-top:0">বাছা খবর</h2><div class="bklist" id="nwBList"></div><button class="btn sec" id="nwBDone" style="margin-top:12px">ঠিক আছে</button></div></div>
 <div class="sheet hidden" id="nwPhSheet" style="z-index:45"><div class="sb"><div class="grab"></div><h2 class="sec" style="margin-top:0">ছবি ও ভিডিও</h2><div id="nwPhT" style="font-size:14px;color:var(--t2);margin-bottom:6px"></div>
   <div class="phg" id="nwPhG"></div><div class="phown" id="nwPhO"></div><p class="hint" id="nwPhHint"></p>
@@ -6922,6 +6933,105 @@ try{
 window.tfKeepAlive={begin,end,native};
 })();
 </script><!--/tf17-->
+
+<style id="tfnewslive-css">
+#nwTabsWrap{padding:0 20px 8px}
+#nwLive .nwstat{display:flex;gap:10px;align-items:flex-start;font-size:14px;color:var(--t2,#67635C);margin:2px 2px 10px;line-height:1.45}
+#nwLive .nwstat .dot{width:8px;height:8px;border-radius:4px;background:#1DB954;margin-top:7px;flex-shrink:0;box-shadow:0 0 0 4px rgba(29,185,84,.15)}
+#nwLive .nwstat small{display:block;font-size:12px}
+#nwLive .nwstat .tx{flex:1}
+#nwRefresh{width:42px;height:42px;border-radius:21px;border:1px solid var(--bd,#E4DED4);background:var(--surf,#fff);font-size:19px;color:var(--tx,#17171A);flex-shrink:0}
+#nwRefresh.spin{opacity:.45;pointer-events:none}
+#nwLive input[type=text]{width:100%;box-sizing:border-box;min-height:46px;border:1px solid var(--bd,#E4DED4);border-radius:14px;padding:0 14px;font:inherit;font-size:15px;background:var(--surf,#fff);color:var(--tx,#17171A)}
+#nwTop5{width:100%;min-height:46px;margin:2px 0 10px;border:1px dashed var(--bd,#CFC8BC);border-radius:14px;background:transparent;font:inherit;font-size:14.5px;font-weight:600;color:var(--tx,#17171A)}
+.nwlist{background:var(--surf,#fff);border:1px solid var(--bd,#E4DED4);border-radius:16px;overflow:hidden}
+.nwi{display:flex;gap:10px;align-items:center;padding:10px 8px 10px 10px;border-top:1px solid var(--bd,#EEE9E1)}.nwi:first-child{border-top:0}.nwi.sel{background:rgba(229,57,27,.06)}
+.nwi img,.nwi .ph{width:92px;height:62px;border-radius:10px;object-fit:cover;flex-shrink:0;background:#ECE5D5}
+.nwi .t{flex:1;min-width:0}.nwi .t b{display:block;font-size:15px;font-weight:600;line-height:1.4}.nwi .t small{display:block;font-size:12px;color:var(--t2,#67635C);margin-top:3px}.nwi i.new{font-style:normal;color:#E5391B;font-weight:700;margin-right:6px}
+.nwi .eye,.nwi .bk{width:40px;height:40px;border-radius:20px;border:1px solid var(--bd,#E4DED4);background:var(--surf,#fff);flex-shrink:0;font-size:18px;color:var(--t2,#67635C);display:flex;align-items:center;justify-content:center;padding:0}
+.nwi .bk.on{background:#FCE9E4;color:#E5391B;border-color:#FCE9E4;font-weight:700}
+#nwsImg img{width:100%;max-height:300px;object-fit:cover;border-radius:14px;display:block}
+#nwsTitle{font-size:20px;font-weight:700;line-height:1.4;margin:12px 0 4px}#nwsMeta{font-size:13px;color:var(--t2,#67635C)}#nwsDesc{font-size:15px;line-height:1.6;margin:10px 0 14px}
+#nwSheet{z-index:46}#nwSheet .acts{display:flex;flex-direction:column;gap:8px}
+</style>
+<script id="tfnewslive">/* ===================================================================
+   TF News Studio (mobile) — live newspaper feed
+   The GitHub robot of "TF FB Reels & Post Maker" collects fresh stories from ~26 papers every 10 minutes
+   (branch live-news, file news.json). This tab shows them: tap a story to pick it (numbered in order),
+   the eye shows details, "সেরা ৫টি" picks the top five. Picked stories go into the same basket as
+   the paper / link tab, so "ভিডিও বানান" works for both.
+   =================================================================== */
+(function TFNewsLive(){
+if(window.__tfNewsLive)return;window.__tfNewsLive=1;
+const D=document;
+if(typeof NW==='undefined'||!D.getElementById('nwLive'))return;
+const NW_FEED='https://raw.githubusercontent.com/taiful666/TFCRFBPOSTMAKERAIMOBILE/live-news/news.json';
+const NW_SRC={prothomalo:'প্রথম আলো',jamuna:'যমুনা টিভি',kalbela:'কালবেলা',bdnews24:'বিডিনিউজ২৪',jugantor:'যুগান্তর',kalerkantho:'কালের কণ্ঠ',samakal:'সমকাল',somoy:'সময় টিভি',jagonews:'জাগো নিউজ',dailystarbn:'ডেইলি স্টার বাংলা',ittefaq:'ইত্তেফাক',bdpratidin:'বাংলাদেশ প্রতিদিন',rtv:'আরটিভি',channel24:'চ্যানেল ২৪',ekattor:'একাত্তর টিভি',ntv:'এনটিভি',channeli:'চ্যানেল আই',dhakapost:'ঢাকা পোস্ট',banglatribune:'বাংলা ট্রিবিউন',banglanews24:'বাংলানিউজ২৪',risingbd:'রাইজিংবিডি',ajkerpatrika:'আজকের পত্রিকা',deshrupantor:'দেশ রূপান্তর',nayadiganta:'নয়া দিগন্তে',manabzamin:'মানবজমিন',inqilab:'ইনকিলাব',bbcbangla:'বিবিসি বাংলা',dailystar:'দ্য ডেইলি স্টার',google:'গুগল নিউজ'};
+if(!NW.src)NW.src='all';
+NW.items=[];NW.updated=null;NW.shown=40;NW.cur=null;NW.loading=false;NW.view=[];if(!NW.refresh)NW.refresh=10;
+const q=s=>D.querySelector(s);
+const SPIN=()=>q('#nwRefresh');
+function stat(t){const e=q('#nwStat');if(e)e.textContent=t;}
+async function load(){
+  if(NW.loading)return;NW.loading=true;stat('খবর আনা হচ্ছে…');const sp=SPIN();if(sp)sp.classList.add('spin');
+  try{
+    let j;const u=NW_FEED+'?t='+Math.floor(Date.now()/60000);
+    try{const r=await fetch(u,{cache:'no-store'});if(!r.ok)throw new Error('HTTP '+r.status);j=await r.json();}catch(e){if(!NATIVE)throw e;j=JSON.parse(await nget(u));}
+    const out=[],seen=new Set();
+    Object.entries(j.sources||{}).forEach(([id,s])=>(s.items||[]).forEach(it=>{if(!it||!it.title||!it.link)return;const k=nwKey(it.link);if(seen.has(k))return;seen.add(k);
+      const d=it.date?new Date(it.date):null;out.push({title:String(it.title).replace(/\s+/g,' ').trim(),link:it.link,img:nwFixImg(it.img),desc:String(it.desc||'').replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim(),date:d&&!isNaN(d)?d.getTime():0,src:id,srcName:id==='google'&&it.gsrc?it.gsrc:(NW_SRC[id]||id)});}));
+    out.sort((a,b)=>(b.date||0)-(a.date||0));
+    const first=!NW.items.length;const old=new Set(NW.items.map(x=>nwKey(x.link)));
+    out.forEach(x=>{x.fresh=!first&&!old.has(nwKey(x.link));});
+    NW.items=out;NW.updated=j.updated?new Date(j.updated):new Date();NW.loadedAt=Date.now();
+    chips();render();
+  }catch(e){stat('খবর আনা যায়নি — ইন্টারনেট দেখে আবার চেষ্টা করুন');}
+  NW.loading=false;const s2=SPIN();if(s2)s2.classList.remove('spin');
+}
+function statTxt(){if(!NW.updated)return;const n=NW.items.filter(x=>x.fresh).length;const e=q('#nwStat');if(e)e.innerHTML=`${toBn(NW.items.length)}টি খবর · আপডেট ${nwAgo(NW.updated.getTime())}${n?` · <b style="color:#E5391B">নতুন ${toBn(n)}</b>`:''}<small>প্রতি ${toBn(NW.refresh)} মিনিটে নিজে আপডেট হয়</small>`;}
+function chips(){const cnt={};NW.items.forEach(x=>cnt[x.src]=(cnt[x.src]||0)+1);const ids=Object.keys(NW_SRC).filter(id=>cnt[id]);
+  q('#nwChips').innerHTML=[['all','সব']].concat(ids.map(id=>[id,NW_SRC[id]])).map(([id,n])=>`<button data-s="${id}" class="${NW.src===id?'on':''}">${esc(n)}</button>`).join('');}
+function filtered(){const s=(q('#nwQ').value||'').trim().toLowerCase();return NW.items.filter(x=>(NW.src==='all'||x.src===NW.src)&&(!s||x.title.toLowerCase().includes(s)||x.desc.toLowerCase().includes(s)));}
+const pos=link=>{const k=nwKey(link);return NW.basket.findIndex(b=>nwKey(b.link)===k)+1;};
+function render(){
+  statTxt();const L=filtered();const box=q('#nwList');
+  if(!L.length){box.innerHTML=`<p class="hint" style="text-align:center;margin:40px 12px">${NW.items.length?'এই খোঁজে কোনো খবর নেই':'খবর লোড হচ্ছে…'}</p>`;q('#nwMore').classList.add('hidden');NW.view=[];return;}
+  box.innerHTML=L.slice(0,NW.shown).map((x,i)=>{const on=nwInBasket(x.link);return `<div class="nwi${on?' sel':''}" data-i="${i}">${x.img?`<img loading="lazy" src="${esc(nwProx(x.img,240))}" data-raw="${esc(x.img)}" onerror="if(this.dataset.raw&&this.src!==this.dataset.raw){this.src=this.dataset.raw;this.dataset.raw=''}else{this.replaceWith(Object.assign(document.createElement('span'),{className:'ph'}))}">`:'<span class="ph"></span>'}<div class="t"><b>${esc(x.title)}</b><small>${x.fresh?'<i class="new">নতুন</i>':''}${esc(x.srcName)} · ${nwAgo(x.date)}</small></div><button class="eye" type="button" aria-label="বিস্তারিত দেখুন">👁</button><button class="bk${on?' on':''}" type="button" aria-label="বাছাই করুন">${on?toBn(pos(x.link)):'＋'}</button></div>`;}).join('');
+  q('#nwMore').classList.toggle('hidden',L.length<=NW.shown);NW.view=L.slice(0,L.length);
+}
+function toggle(it){
+  const k=nwKey(it.link);const i=NW.basket.findIndex(b=>nwKey(b.link)===k);
+  if(i>=0)NW.basket.splice(i,1);
+  else{if(NW.basket.length>=30){alert('একটা বুলেটিনে সর্বোচ্চ ৩০টি খবর রাখা যায়।');return false;}NW.basket.push(nwLite({title:it.title,link:it.link,img:it.img||'',desc:it.desc||'',srcName:it.srcName||'',text:it.text||''}));}
+  nwSave();nwBasketBar();render();return true;}
+function openSheet(it){NW.cur=it;
+  q('#nwsImg').innerHTML=it.img?`<img src="${esc(nwProx(it.img,900))}" onerror="this.src='${esc(it.img)}';this.onerror=()=>this.remove()">`:'';
+  q('#nwsTitle').textContent=it.title||'(শিরোনাম পাওয়া যায়নি)';q('#nwsMeta').textContent=[it.srcName||nwHost(it.link),it.date?nwAgo(it.date):''].filter(Boolean).join(' · ');
+  q('#nwsDesc').textContent=shortText(it.text||it.desc||'',260);q('#nwsBasket').textContent=nwInBasket(it.link)?'✓ বাছাই করা আছে (সরাতে চাপুন)':'＋ বাছাই করুন';
+  q('#nwSheet').classList.remove('hidden');}
+function closeSheet(){q('#nwSheet').classList.add('hidden');}
+// wiring
+q('#nwTabs').querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>{q('#nwTabs').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));q('#nwLive').classList.toggle('hidden',b.dataset.t!=='live');q('#nwPapers').classList.toggle('hidden',b.dataset.t!=='papers');}));
+q('#nwRefresh').onclick=()=>load();
+q('#nwQ').addEventListener('input',()=>{NW.shown=40;render();});
+q('#nwChips').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;NW.src=b.dataset.s;NW.shown=40;chips();render();});
+q('#nwMore').onclick=()=>{NW.shown+=40;render();};
+q('#nwTop5').onclick=()=>{let n=0;for(const it of NW.view){if(n>=5||NW.basket.length>=30)break;if(!nwInBasket(it.link)){if(toggle(it))n++;else break;}}if(!n)nwToast('ওপরের খবরগুলো আগেই বাছাই করা আছে');};
+q('#nwList').addEventListener('click',e=>{const row=e.target.closest('.nwi');if(!row)return;const it=NW.view[+row.dataset.i];if(!it)return;if(e.target.closest('.eye')){openSheet(it);return;}toggle(it);});
+q('#nwsClose').onclick=closeSheet;q('#nwSheet').addEventListener('click',e=>{if(e.target.id==='nwSheet')closeSheet();});
+q('#nwsUse').onclick=()=>{if(NW.cur){closeSheet();nwUse([NW.cur]);}};
+q('#nwsBasket').onclick=()=>{if(!NW.cur)return;toggle(NW.cur);openSheet(NW.cur);};
+q('#nwsOpen').onclick=()=>{if(NW.cur){closeSheet();nwOpenPaper(NW.cur.link);}};
+// the basket can change elsewhere (paper tab, "খালি", removing one): keep the numbers in the list right
+try{const _bb=nwBasketBar;let busy=false;nwBasketBar=function(){const r=_bb.apply(this,arguments);if(!busy&&NW.items&&NW.items.length){busy=true;try{render();}catch(e){}busy=false;}return r;};}catch(e){}
+// refresh every N minutes (the feed itself is rebuilt on GitHub every 10 minutes)
+setInterval(()=>{if(!D.hidden)load();},Math.max(2,+NW.refresh||10)*60000);
+setInterval(()=>{if(D.querySelector('#s-news.on'))statTxt();},30000);
+D.addEventListener('visibilitychange',()=>{if(!D.hidden&&NW.loadedAt&&Date.now()-NW.loadedAt>NW.refresh*60000)load();});
+window.tfNewsLive={load,render};
+setTimeout(load,800);
+})();
+</script>
 
 </body>
 </html>
