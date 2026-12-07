@@ -28,6 +28,8 @@ public class TFWorkService extends Service {
     private static final int ID = 7310, DONE_ID = 7312;
 
     public static volatile TFWorkService inst = null;
+    /** the finished video (set by the phone's encoder), for the share button in the notification */
+    public static volatile android.net.Uri doneUri = null;
     private PowerManager.WakeLock lock;
     private String title = "ভিডিও তৈরি হচ্ছে";
     private long lastNotify = 0;
@@ -70,6 +72,7 @@ public class TFWorkService extends Service {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         inst = this;
+        doneUri = null;
         channel();
         if (intent != null) {
             String t = intent.getStringExtra("title");
@@ -107,14 +110,30 @@ public class TFWorkService extends Service {
         if (done) {
             try {
                 NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
-                Notification n = new NotificationCompat.Builder(this, CH)
+                NotificationCompat.Builder nb = new NotificationCompat.Builder(this, CH)
                     .setSmallIcon(android.R.drawable.stat_sys_upload_done)
                     .setContentTitle(doneTitle == null || doneTitle.isEmpty() ? "✅ ভিডিও তৈরি হয়েছে" : doneTitle)
                     .setContentText(doneText == null ? "" : doneText)
                     .setAutoCancel(true)
                     .setContentIntent(openApp())
-                    .setPriority(NotificationCompat.PRIORITY_DEFAULT)
-                    .build();
+                    .setPriority(NotificationCompat.PRIORITY_DEFAULT);
+                android.net.Uri u = doneUri;
+                if (u != null) {
+                    int fl = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
+                    Intent send = new Intent(Intent.ACTION_SEND);
+                    send.setType("video/mp4");
+                    send.putExtra(Intent.EXTRA_STREAM, u);
+                    send.setClipData(android.content.ClipData.newRawUri("video", u));
+                    send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    Intent ch = Intent.createChooser(send, "শেয়ার করুন");
+                    ch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    nb.addAction(android.R.drawable.ic_menu_share, "শেয়ার করুন", PendingIntent.getActivity(this, 21, ch, fl));
+                    Intent view = new Intent(Intent.ACTION_VIEW);
+                    view.setDataAndType(u, "video/mp4");
+                    view.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                    nb.addAction(android.R.drawable.ic_media_play, "দেখুন", PendingIntent.getActivity(this, 22, view, fl));
+                }
+                Notification n = nb.build();
                 if (nm != null) nm.notify(DONE_ID, n);
             } catch (Throwable ignored) {}
         }

@@ -6,10 +6,13 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.ContentValues;
+import android.content.MutableContextWrapper;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.Environment;
 import android.provider.MediaStore;
 import android.util.Base64;
@@ -46,20 +49,48 @@ public class MainActivity extends Activity {
     private static final int REQ_MIC = 12;
     private static final int REQ_BROWSE = 13;
 
+    /* The page lives in ONE WebView for the whole app process. While a video is being made the
+       WebView is kept alive even when this screen is closed (back button, swiped away from recents):
+       the export service keeps the process running, and opening the app again shows the same page. */
+    private static WebView sWeb;
+    private static MutableContextWrapper sCtx;
+    static volatile MainActivity cur;
+    private static final Handler MAIN = new Handler(Looper.getMainLooper());
+
     private WebView web;
     private ValueCallback<Uri[]> fileCallback;
     private PermissionRequest pendingPermission;
 
-    private File tmpFile;
-    private FileOutputStream tmpOut;
-    private String tmpName = "file";
-    private String tmpMime = "application/octet-stream";
-    private Uri lastUri;
+    private static File tmpFile;
+    private static FileOutputStream tmpOut;
+    private static String tmpName = "file";
+    static String tmpMime = "application/octet-stream";
+    static Uri lastUri;
+
+    static boolean exportRunning() {
+        return TFEncoder.busy() || TFWorkService.inst != null;
+    }
+
+    private static void ui(Runnable r) { MAIN.post(r); }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        web = new WebView(this);
+        cur = this;
+        app = getApplicationContext();
+        final boolean reuse = sWeb != null;
+        if (reuse) {
+            // the page kept working (a video was being made) while this screen was closed: show it again
+            sCtx.setBaseContext(this);
+            try {
+                android.view.ViewGroup p = (android.view.ViewGroup) sWeb.getParent();
+                if (p != null) p.removeView(sWeb);
+            } catch (Exception e) { }
+            web = sWeb;
+        } else {
+            sCtx = new MutableContextWrapper(this);
+            web = sWeb = new WebView(sCtx);
+        }
         web.setBackgroundColor(0xFFFAF8F4);
         try {
             // keep the page alive while Gemini (or another app) is in front, so coming back is instant
@@ -68,7 +99,7 @@ public class MainActivity extends Activity {
         setContentView(web);
 
         final WebViewAssetLoader loader = new WebViewAssetLoader.Builder()
-                .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this))
+                .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(getApplicationContext()))
                 .build();
 
         WebSettings s = web.getSettings();
@@ -82,7 +113,7 @@ public class MainActivity extends Activity {
         s.setUseWideViewPort(true);
         s.setLoadWithOverviewMode(true);
 
-        web.addJavascriptInterface(new Bridge(), "Android");
+        if (!reuse) web.addJavascriptInterface(new Bridge(), "Android");
 
         web.setWebViewClient(new WebViewClient() {
             @Override
@@ -93,14 +124,18 @@ public class MainActivity extends Activity {
             @Override
             public boolean onRenderProcessGone(WebView view, android.webkit.RenderProcessGoneDetail detail) {
                 // the phone closed the page in the background: rebuild it instead of crashing (work is saved in the app)
+                try { TFEncoder.cancel(); } catch (Throwable e) { }
+                try { TFWorkService s2 = TFWorkService.inst; if (s2 != null) s2.finish(false, "", ""); } catch (Throwable e) { }
                 try {
-                    if (web != null) {
-                        ((android.view.ViewGroup) web.getParent()).removeView(web);
-                        web.destroy();
-                        web = null;
+                    if (sWeb != null) {
+                        android.view.ViewGroup p = (android.view.ViewGroup) sWeb.getParent();
+                        if (p != null) p.removeView(sWeb);
+                        sWeb.destroy();
                     }
                 } catch (Exception e) { }
-                recreate();
+                sWeb = null;
+                web = null;
+                if (cur == MainActivity.this) recreate();
                 return true;
             }
 
@@ -184,9 +219,10 @@ public class MainActivity extends Activity {
             }
         });
 
-        if (savedInstanceState == null || web.restoreState(savedInstanceState) == null) {
+        if (!reuse && (savedInstanceState == null || web.restoreState(savedInstanceState) == null)) {
             web.loadUrl(HOME);
         }
+        if (reuse) web.evaluateJavascript("window.tfAppBack && window.tfAppBack()", null);
 
         // auto-update: background check every 6 hours + a check now
         if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
@@ -212,6 +248,27 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onDestroy() {
+        if (cur == this) cur = null;
+        if (sWeb != null && sWeb == web) {
+            try {
+                android.view.ViewGroup p = (android.view.ViewGroup) sWeb.getParent();
+                if (p != null) p.removeView(sWeb);
+            } catch (Exception e) { }
+            if (exportRunning() || isChangingConfigurations()) {
+                // the video is still being made: keep the page running without a screen
+                try { sCtx.setBaseContext(getApplicationContext()); } catch (Exception e) { }
+            } else {
+                try { sWeb.destroy(); } catch (Exception e) { }
+                sWeb = null;
+                sCtx = null;
+            }
+        }
+        web = null;
+        super.onDestroy();
+    }
+
+    @Override
     protected void onSaveInstanceState(Bundle outState) {
         super.onSaveInstanceState(outState);
         if (web != null) web.saveState(outState);
@@ -221,7 +278,7 @@ public class MainActivity extends Activity {
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == REQ_BROWSE) {
-            if (resultCode == RESULT_OK && data != null && data.getStringExtra("basket") != null) {
+            if (web != null && resultCode == RESULT_OK && data != null && data.getStringExtra("basket") != null) {
                 final String list = data.getStringExtra("basket");
                 final boolean make = data.getBooleanExtra("make", false);
                 web.evaluateJavascript("window.tfBasketBack && window.tfBasketBack(" + JSONObject.quote(list) + "," + make + ")", null);
@@ -259,18 +316,35 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
+        if (web == null) { finish(); return; }
         web.evaluateJavascript("(window.tfBack && window.tfBack()) ? '1' : '0'", value -> {
             if (!"\"1\"".equals(value)) {
-                finish();
+                // while a video is being made, leaving only hides the app: the work goes on
+                if (exportRunning()) moveTaskToBack(true);
+                else finish();
             }
         });
     }
 
-    private void toast(final String m) {
-        runOnUiThread(() -> Toast.makeText(MainActivity.this, m, Toast.LENGTH_LONG).show());
+    private static Context app;
+
+    static void toast(final String m) {
+        ui(() -> { try { Toast.makeText(app, m, Toast.LENGTH_LONG).show(); } catch (Exception e) { } });
     }
 
-    private Uri publishFile(File f, String name, String mime) throws Exception {
+    private static void js(final String code) {
+        ui(() -> { if (sWeb != null) sWeb.evaluateJavascript(code, null); });
+    }
+
+    /** Starts an activity from the current screen, or from the app when no screen is open. */
+    private static void launch(Intent i) {
+        MainActivity a = cur;
+        if (a != null && !a.isFinishing()) a.startActivity(i);
+        else { i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); app.startActivity(i); }
+    }
+
+    private static Uri publishFile(File f, String name, String mime) throws Exception {
+        Context ctx = app;
         boolean video = mime.startsWith("video/");
         boolean image = mime.startsWith("image/");
         ContentValues cv = new ContentValues();
@@ -283,9 +357,9 @@ public class MainActivity extends Activity {
                 : image
                 ? MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
                 : MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
-        Uri uri = getContentResolver().insert(collection, cv);
+        Uri uri = ctx.getContentResolver().insert(collection, cv);
         if (uri == null) return null;
-        try (OutputStream out = getContentResolver().openOutputStream(uri);
+        try (OutputStream out = ctx.getContentResolver().openOutputStream(uri);
              InputStream in = new FileInputStream(f)) {
             byte[] buf = new byte[65536];
             int n;
@@ -294,21 +368,22 @@ public class MainActivity extends Activity {
         return uri;
     }
 
-    private class Bridge {
+    private static class Bridge {
         /* background video export: foreground service + wake lock + progress notification */
         @JavascriptInterface
         public void workStart(final String title, final String text) {
-            runOnUiThread(() -> {
+            ui(() -> {
                 try {
-                    if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                        requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 14);
+                    MainActivity a = cur;
+                    if (a != null && android.os.Build.VERSION.SDK_INT >= 33 && a.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                        a.requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 14);
                     }
-                    Intent i = new Intent(MainActivity.this, TFWorkService.class);
+                    Intent i = new Intent(app, TFWorkService.class);
                     i.setAction(TFWorkService.ACTION_START);
                     i.putExtra("title", title);
                     i.putExtra("text", text);
-                    androidx.core.content.ContextCompat.startForegroundService(MainActivity.this, i);
-                    if (web != null) web.resumeTimers();
+                    androidx.core.content.ContextCompat.startForegroundService(app, i);
+                    if (sWeb != null) sWeb.resumeTimers();
                 } catch (Throwable e) { }
             });
         }
@@ -329,12 +404,69 @@ public class MainActivity extends Activity {
             } catch (Throwable e) { }
         }
 
+        /* ---------- the phone's own encoder (see TFEncoder) ---------- */
+        @JavascriptInterface
+        public String encStart(String name, int w, int h, int fps, int sampleRate, int channels, boolean audio) {
+            return TFEncoder.start(app, name, w, h, fps, sampleRate, channels, audio);
+        }
+
+        @JavascriptInterface
+        public void encAvcC(String b64) {
+            try { TFEncoder.avcC(Base64.decode(b64, Base64.DEFAULT)); } catch (Throwable e) { }
+        }
+
+        /** many frames in one call: "pts,key,base64;pts,key,base64;…" */
+        @JavascriptInterface
+        public boolean encVideo(String batch) {
+            boolean ok = true;
+            try {
+                for (String part : batch.split(";")) {
+                    if (part.isEmpty()) continue;
+                    int a = part.indexOf(','), b = part.indexOf(',', a + 1);
+                    long pts = Long.parseLong(part.substring(0, a));
+                    boolean key = part.charAt(a + 1) == '1';
+                    ok &= TFEncoder.video(Base64.decode(part.substring(b + 1), Base64.DEFAULT), pts, key);
+                }
+            } catch (Throwable e) { return false; }
+            return ok;
+        }
+
+        /** 16-bit PCM, channels interleaved, base64 */
+        @JavascriptInterface
+        public boolean encAudio(String b64) {
+            try { return TFEncoder.audio(Base64.decode(b64, Base64.DEFAULT)); } catch (Throwable e) { return false; }
+        }
+
+        @JavascriptInterface
+        public String encEnd() {
+            try {
+                Uri u = TFEncoder.finish(app);
+                if (u == null) return "fail";
+                lastUri = u;
+                tmpMime = "video/mp4";
+                TFWorkService.doneUri = u;
+                return "ok";
+            } catch (Throwable e) {
+                return "fail: " + e.getMessage();
+            }
+        }
+
+        @JavascriptInterface
+        public void encCancel() {
+            TFEncoder.cancel();
+        }
+
+        @JavascriptInterface
+        public boolean screenOpen() {
+            return cur != null;
+        }
+
         @JavascriptInterface
         public boolean saveBegin(String name, String mime) {
             try {
                 tmpName = name;
                 tmpMime = mime;
-                tmpFile = new File(getCacheDir(), "export.tmp");
+                tmpFile = new File(app.getCacheDir(), "export.tmp");
                 tmpOut = new FileOutputStream(tmpFile, false);
                 return true;
             } catch (Exception e) {
@@ -364,9 +496,8 @@ public class MainActivity extends Activity {
             }
         }
 
-        @JavascriptInterface
-        public void shareWithText(final String caption) {
-            runOnUiThread(() -> {
+        private void shareNow(final String caption, final String title) {
+            ui(() -> {
                 if (lastUri == null) return;
                 Intent i = new Intent(Intent.ACTION_SEND);
                 i.setType(tmpMime);
@@ -374,7 +505,7 @@ public class MainActivity extends Activity {
                 if (caption != null && caption.length() > 0) i.putExtra(Intent.EXTRA_TEXT, caption);
                 i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                 try {
-                    startActivity(Intent.createChooser(i, "শেয়ার করুন (ক্যাপশন কপি করা আছে)"));
+                    launch(Intent.createChooser(i, title));
                 } catch (Exception e) {
                     toast("শেয়ার করা যায়নি");
                 }
@@ -382,33 +513,43 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void shareWithText(final String caption) {
+            shareNow(caption, "শেয়ার করুন (ক্যাপশন কপি করা আছে)");
+        }
+
+        @JavascriptInterface
         public void share() {
-            runOnUiThread(() -> {
+            shareNow(null, "শেয়ার করুন");
+        }
+
+        /** opens the saved video in the phone's video player */
+        @JavascriptInterface
+        public void openLast() {
+            ui(() -> {
                 if (lastUri == null) return;
-                Intent i = new Intent(Intent.ACTION_SEND);
-                i.setType(tmpMime);
-                i.putExtra(Intent.EXTRA_STREAM, lastUri);
+                Intent i = new Intent(Intent.ACTION_VIEW);
+                i.setDataAndType(lastUri, tmpMime);
                 i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                try {
-                    startActivity(Intent.createChooser(i, "শেয়ার করুন"));
-                } catch (Exception e) {
-                    toast("শেয়ার করা যায়নি");
-                }
+                try { launch(i); } catch (Exception e) { toast("ভিডিও খোলা যায়নি"); }
             });
         }
 
         @JavascriptInterface
         public void keepAwake(boolean on) {
-            runOnUiThread(() -> {
-                if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-                else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            ui(() -> {
+                MainActivity a = cur;
+                if (a == null) return;
+                if (on) a.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                else a.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             });
         }
 
         @JavascriptInterface
         public void immersive(boolean on) {
-            runOnUiThread(() -> {
-                View d = getWindow().getDecorView();
+            ui(() -> {
+                MainActivity a = cur;
+                if (a == null) return;
+                View d = a.getWindow().getDecorView();
                 if (on) {
                     d.setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN
                             | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
@@ -428,12 +569,14 @@ public class MainActivity extends Activity {
         /** Opens a newspaper with the small "add story" bar; basket = stories already picked (JSON array). */
         @JavascriptInterface
         public void openBrowser2(final String url, final boolean adblock, final String basket) {
-            runOnUiThread(() -> {
-                Intent i = new Intent(MainActivity.this, BrowserActivity.class);
+            ui(() -> {
+                MainActivity a = cur;
+                if (a == null) return;
+                Intent i = new Intent(a, BrowserActivity.class);
                 i.putExtra("url", url);
                 i.putExtra("adblock", adblock);
                 i.putExtra("basket", basket);
-                startActivityForResult(i, REQ_BROWSE);
+                a.startActivityForResult(i, REQ_BROWSE);
             });
         }
 
@@ -502,28 +645,28 @@ public class MainActivity extends Activity {
                 } catch (Exception e) {
                     out = String.valueOf(e.getMessage());
                 }
-                final String js = "window.tfHttpCb && window.tfHttpCb(" + JSONObject.quote(id) + "," + ok + "," + JSONObject.quote(out) + ")";
-                runOnUiThread(() -> web.evaluateJavascript(js, null));
+                js("window.tfHttpCb && window.tfHttpCb(" + JSONObject.quote(id) + "," + ok + "," + JSONObject.quote(out) + ")");
             }).start();
         }
 
         @JavascriptInterface
         public void checkUpdate() {
-            Updater.checkInApp(MainActivity.this, true, false);
+            MainActivity a = cur;
+            if (a != null) Updater.checkInApp(a, true, false);
         }
 
         @JavascriptInterface
         public String appVersion() {
-            return Updater.currentName(MainActivity.this);
+            return Updater.currentName(app);
         }
 
         @JavascriptInterface
         public boolean copyText(final String t) {
             final boolean[] ok = {false};
             final java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
-            runOnUiThread(() -> {
+            ui(() -> {
                 try {
-                    ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                    ClipboardManager cm = (ClipboardManager) app.getSystemService(Context.CLIPBOARD_SERVICE);
                     cm.setPrimaryClip(ClipData.newPlainText("TF News", t));
                     ok[0] = true;
                 } catch (Exception e) {
@@ -539,12 +682,13 @@ public class MainActivity extends Activity {
         public String readClipboard() {
             final String[] out = {""};
             final java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
-            runOnUiThread(() -> {
+            ui(() -> {
                 try {
-                    ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                    Context c0 = cur != null ? cur : app;
+                    ClipboardManager cm = (ClipboardManager) c0.getSystemService(Context.CLIPBOARD_SERVICE);
                     ClipData c = cm.getPrimaryClip();
                     if (c != null && c.getItemCount() > 0) {
-                        CharSequence x = c.getItemAt(0).coerceToText(MainActivity.this);
+                        CharSequence x = c.getItemAt(0).coerceToText(c0);
                         out[0] = x == null ? "" : x.toString();
                     }
                 } catch (Exception e) {
@@ -558,26 +702,26 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void openGemini() {
-            runOnUiThread(() -> {
+            ui(() -> {
                 try {
-                    Intent i = getPackageManager().getLaunchIntentForPackage("com.google.android.apps.bard");
+                    Intent i = app.getPackageManager().getLaunchIntentForPackage("com.google.android.apps.bard");
                     if (i != null) {
                         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                        startActivity(i);
+                        launch(i);
                         return;
                     }
                 } catch (Exception e) { }
                 try {
-                    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://gemini.google.com/app")));
+                    launch(new Intent(Intent.ACTION_VIEW, Uri.parse("https://gemini.google.com/app")));
                 } catch (Exception e) {
-                    toast("জেমিনি খোলা যায়নি");
+                    MainActivity.toast("জেমিনি খোলা যায়নি");
                 }
             });
         }
 
         @JavascriptInterface
         public void toast(String m) {
-            MainActivity.this.toast(m);
+            MainActivity.toast(m);
         }
     }
 }
