@@ -6628,7 +6628,11 @@ const css=D.createElement('style');css.textContent=[
   '#tfBVDlg .pv canvas{display:block;max-width:100%;max-height:42vh;width:auto;height:auto;margin:0 auto;cursor:move;touch-action:none}',
   '#tfBVDlg .bvr{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px}',
   '#tfBVDlg .bvr label{display:flex;gap:6px;align-items:center;font-size:13px}',
-  '#tfBVDlg input[type=range]{flex:1;min-width:140px;accent-color:#E5391B}',
+  '#tfBVDlg input[type=range]{flex:1;min-width:140px;accent-color:#E5391B;height:34px}',
+  '#tfBVDlg button.bigsw{flex:1;min-height:46px;font-size:15px;border-radius:12px}#tfBVDlg button.bigsw.off{background:#3a1d1d;border-color:#E5391B;color:#ffb4a6}',
+  '#tfBVDlg details.adv{margin-top:14px;border:1px solid #2A303C;border-radius:12px;padding:0 12px 12px}#tfBVDlg details.adv summary{cursor:pointer;padding:12px 0;font-weight:700;font-size:14px;color:#C9CED8}',
+  '@media(max-width:700px){#tfBVDlg{padding:0}#tfBVDlg .bx{max-height:100vh;height:100%;border-radius:0;width:100%}#tfBVDlg .pv canvas{max-height:38vh}#tfBVDlg button.s{min-height:44px}#tfBVDlg .k{width:46px}#tfBVDlg .snd .k{width:100%}}',
+  '#tfBVFin{position:fixed;inset:0;z-index:99995;background:rgba(3,6,16,.72);display:flex;align-items:flex-end;justify-content:center}#tfBVFin .bx{background:#161A23;color:#E9ECF2;border:1px solid #2A303C;border-radius:18px 18px 0 0;width:min(560px,100%);padding:18px 16px calc(18px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:10px;font-size:14px}#tfBVFin b.t1{font-size:17px}#tfBVFin p{margin:0;color:#C9CED8;line-height:1.6}#tfBVFin label{display:flex;flex-direction:column;gap:6px;font-size:13px;color:#8A92A3}#tfBVFin input{min-height:46px;border-radius:10px;border:1px solid #3A4150;background:#0F1218;color:#fff;padding:0 12px;font:inherit;font-size:15px}#tfBVFin button{min-height:50px;border-radius:12px;border:1px solid #3A4150;background:#202534;color:#E9ECF2;font:inherit;font-size:15px;font-weight:700}#tfBVFin button.go{background:#E5391B;border-color:#E5391B;color:#fff;font-size:16px}#tfBVFin small{color:#8A92A3;line-height:1.5}',
   '#tfBVDlg .t{font-variant-numeric:tabular-nums;min-width:64px;text-align:right;color:#C9CED8;font-size:12.5px}',
   '#tfBVDlg .k{color:#8A92A3;font-size:12px;width:62px}#tfBVDlg .snd .k{width:150px}',
   '#tfBVDlg .tx input[type=text],#tfBVDlg .tx textarea{flex:1;min-width:0;border-radius:8px;border:1px solid #323845;background:#0C0E12;color:#E9ECF2;font:inherit;font-size:13.5px;padding:7px 10px;outline:none}#tfBVDlg .tx textarea{resize:vertical}#tfBVDlg .tx input:focus,#tfBVDlg .tx textarea:focus{border-color:#E5391B}#tfBVDlg select{height:34px;border-radius:8px;border:1px solid #323845;background:#0C0E12;color:#E9ECF2;font:inherit;font-size:12.5px;max-width:60%}#tfBVDlg .tx .k{width:78px}',
@@ -6637,6 +6641,28 @@ const css=D.createElement('style');css.textContent=[
   '@media (max-width:640px){#tfBVDlg{padding:0;align-items:stretch}#tfBVDlg .bx{border-radius:0;max-height:none;height:100%;border:0}#tfBVDlg .snd .k{width:100%}#tfBVDlg .k{width:54px}#tfBVDlg .tx .k{width:100%}}'
 ].join('');D.head.appendChild(css);
 
+/* last step of "ভিডিও দিয়ে শর্টস": check the numbers, give the headline, make the video */
+const nativeWork=()=>{try{return!!(window.tfKeepAlive&&window.tfKeepAlive.native&&window.tfKeepAlive.native());}catch(e){return false;}};
+function finishSheet(){
+  const old=D.getElementById('tfBVFin');if(old)old.remove();
+  if(!vid)return;
+  const[a,b]=range(),len=b-a,s=S();
+  const o=D.createElement('div');o.id='tfBVFin';
+  o.innerHTML='<div class="bx" role="dialog" aria-label="ভিডিও তৈরি"><b class="t1">🎬 ভিডিও তৈরি করবেন?</b>'+
+    '<p>নেওয়া অংশ: <b>'+mmss(a)+' → '+mmss(b)+'</b> ('+bn(len.toFixed(1))+' সেকেন্ড)<br>ভিডিওর নিজের শব্দ: <b>'+(vol()<=0?'বন্ধ':'চালু')+'</b></p>'+
+    '<label>শিরোনাম (ভিডিওর উপরে দেখাবে)<input type="text" data-f="top" placeholder="যেমন: রাজধানীতে ভয়াবহ যানজট"></label>'+
+    '<button class="go" data-a="go">'+(MOB?'➜ এক্সপোর্টে যান':'⬇ ভিডিও বানান')+'</button>'+
+    '<button data-a="edit">✂ ক্রপ / সময় / শব্দ আবার ঠিক করুন</button>'+
+    '<button data-a="later">পরে</button>'+
+    '<small>'+(nativeWork()?'ভিডিও বানানোর সময় অ্যাপ বন্ধ বা স্ক্রিন অফ করলেও কাজ চলবে। শেষ হলে নোটিফিকেশন আসবে।':'ভিডিও বানানোর সময় এই ট্যাব খোলা রাখুন (স্ক্রিন অফ করলে থেমে যেতে পারে)।')+'</small></div>';
+  D.body.appendChild(o);
+  const inp=o.querySelector('[data-f=top]');inp.value=String(s.vTop||'');
+  const shut=()=>o.remove();
+  o.addEventListener('click',e=>{if(e.target===o)shut();});
+  o.querySelector('[data-a=later]').onclick=shut;
+  o.querySelector('[data-a=edit]').onclick=()=>{shut();editor({});};
+  o.querySelector('[data-a=go]').onclick=()=>{const v=inp.value.trim();if(v)s.vTop=v;persist();shut();vRebuild(true);try{if(MOB)showPane('export');else{window.__tfRevOK=true;exportVideo();}}catch(x){}};}
+window.tfVideoFinish=finishSheet;
 function editor(opts){
   const old=D.getElementById('tfBVDlg');if(old&&old._close)old._close();else if(old)old.remove();
   try{pause();}catch(e){}
@@ -6678,6 +6704,14 @@ function editor(opts){
       '<div class="bvr"><span class="k">নিচে</span><textarea data-x="bot" rows="2"></textarea></div>'+
       '<div class="bvr"><button class="s" data-a="auto">এই দৃশ্যের লেখা আগের মতো (অটো)</button><span style="color:#8A92A3;font-size:12px">ফাঁকা রাখলে অটো লেখা আসে · ভিডিওর উপর কিছু না চাইলে "-" লিখুন</span></div></div>'+
       '<div class="bvr" style="justify-content:space-between;margin-top:14px"><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="s" data-a="up">ভিডিও বদলান</button><button class="s" data-a="del">ভিডিও সরান</button></div><button class="s p" data-a="ok">ঠিক আছে</button></div>';
+    {// phone friendly: the main things first, the rest folded away
+      const sw=D.createElement('div');sw.className='bvr';sw.innerHTML='<button class="s bigsw" data-a="snd"></button>';
+      const pvEl=bd.querySelector('.pv');pvEl.parentNode.insertBefore(sw,pvEl.nextSibling);
+      const adv=D.createElement('details');adv.className='adv';adv.innerHTML='<summary>আরও সেটিং — শব্দ কমানো, লেখা, বড়-ছোট</summary>';
+      ['[data-k=z]','canvas.sp','.snd','[data-k=txt]','.tx'].forEach(sel=>{const n=bd.querySelector(sel);if(!n)return;const row=n.classList&&(n.classList.contains('snd')||n.classList.contains('tx'))?n:n.closest('.bvr');if(row&&row!==adv)adv.appendChild(row);});
+      const okRow=bd.querySelector('[data-a=ok]').closest('.bvr');okRow.parentNode.insertBefore(adv,okRow);
+      const okb=bd.querySelector('[data-a=ok]');if(vMode())okb.textContent='পরের ধাপ ➜';
+    }
     const cv2=bd.querySelector('.pv canvas'),g=cv2.getContext('2d');
     const vw=vid.videoWidth||16,vh=vid.videoHeight||9;
     cv2.height=Math.round(cv2.width*vh/vw);
@@ -6702,6 +6736,10 @@ function editor(opts){
     rvv.oninput=()=>{s.dv=+rvv.value/100;slab();};
     [rv,rm,rvv].forEach(x=>x.addEventListener('change',persist));
     slab();
+    const sb=bd.querySelector('[data-a=snd]');
+    const sbPaint=()=>{const off=vol()<=0;sb.classList.toggle('off',off);sb.textContent=off?'🔇 ভিডিওর নিজের শব্দ: বন্ধ (চালু করতে চাপুন)':'🔊 ভিডিওর নিজের শব্দ: চালু (বন্ধ করতে চাপুন)';};
+    sb.onclick=()=>{if(vol()>0){s.vol0=vol();s.vol=0;}else{s.vol=s.vol0>0?s.vol0:1;}rv.value=Math.round(vol()*100);slab();sbPaint();if(vid._g)vid._g.gain.value=s.vol;vid.muted=s.vol<=0;persist();};
+    rv.addEventListener('input',sbPaint);sbPaint();
     // where the speaker talks in the chosen part (green)
     const spc=bd.querySelector('canvas.sp'),spg=spc.getContext('2d');
     const spDraw=()=>{
@@ -6725,7 +6763,7 @@ function editor(opts){
     pb.onclick=()=>{loopPlay=!loopPlay;if(loopPlay){const[a]=range();setT(a);previewSound();try{if(actx&&actx.state!=='running')actx.resume();}catch(e){}vid.play().catch(()=>{});pb.textContent='⏸ থামান';}else{vid.pause();pb.textContent='▶ চালিয়ে দেখুন';}};
     bd.querySelector('[data-a=up]').onclick=async()=>{const f=await pick();if(f){loopPlay=false;if(await setBlob(f)){if(vMode())S().mode='video';say('✔ ভিডিও বদলানো হয়েছে','ok');paint();}}};
     bd.querySelector('[data-a=del]').onclick=async()=>{if(!confirm('মাঝখানের ভিডিও সরাবেন?'))return;loopPlay=false;const k0=s.key;await setBlob(null);if(k0){try{await IDB.set('tfBV:'+k0,null);}catch(e){}}s.on=false;s.key='';if(s.mode==='video'){s.mode='';}vCard();persist();say('ভিডিও সরানো হয়েছে — আবার ছবি দেখাবে','ok');paint();};
-    bd.querySelector('[data-a=ok]').onclick=()=>{persist();close();say('✔ মাঝখানের ভিডিও ঠিক করা হয়েছে','ok');};
+    bd.querySelector('[data-a=ok]').onclick=()=>{persist();const fin=vMode();close();if(fin)setTimeout(finishSheet,120);else say('✔ মাঝখানের ভিডিও ঠিক করা হয়েছে','ok');};
     // free crop with mouse or finger: move it, pull any corner or side (any shape), or draw a new frame outside it
     let drag=null;
     const pt=e=>{const r=cv2.getBoundingClientRect();return{x:cl((e.clientX-r.left)/r.width,0,1),y:cl((e.clientY-r.top)/r.height,0,1),rw:r.width,rh:r.height};};
@@ -6824,5 +6862,66 @@ place();setTimeout(place,1500);setTimeout(place,4000);
 try{dirty=true;}catch(e){}
 })();
 </script><!--/tf16-->
+<script id="tf17">/* ===================================================================
+   TF News Studio — v17: the video keeps being made when the screen goes off
+   - every export (news from papers, video shorts, normal scripts) goes through exportVideo(), so this one
+     place covers them all
+   - Android app (native WebView app or Capacitor): a foreground service with a progress notification + a CPU wake lock keeps the app alive
+     (same service as the "TF FB Reels & Post Maker" app); a "video ready" notification comes at the end
+   - browser: a screen wake lock while the screen is on, progress in the tab title
+   The picture itself is recorded by the phone's own video encoder (MediaRecorder), the frames are kept
+   coming by the worker timer of v15 even when the screen's own timer stops.
+   =================================================================== */
+(function TF17(){
+if(window.__tf17)return;window.__tf17=1;
+const D=document;
+function native(){
+  try{const C=window.Capacitor;if(C&&C.isNativePlatform&&C.isNativePlatform()&&(!C.isPluginAvailable||C.isPluginAvailable('TFWork'))){const P=(C.Plugins&&C.Plugins.TFWork)||(C.registerPlugin&&C.registerPlugin('TFWork'));if(P)return P;}}catch(e){}
+  try{const A=window.Android;if(A&&typeof A.workStart==='function')return{
+    start:async o=>{A.workStart(String(o.title||''),String(o.text||''));},
+    update:async o=>{A.workUpdate(+o.percent||0,String(o.text||''));},
+    stop:async o=>{A.workStop(!!o.done,String(o.title||''),String(o.text||''));}};}catch(e){}
+  return null;}
+const bn=x=>String(x).replace(/\d/g,d=>'০১২৩৪৫৬৭৮৯'[d]);
+let lock=null,title='',active=false,poll=0,cancelled=false,lastPct=-1;
+async function getLock(){try{if(navigator.wakeLock&&!D.hidden&&!lock){lock=await navigator.wakeLock.request('screen');lock.addEventListener&&lock.addEventListener('release',()=>{lock=null;});}}catch(e){lock=null;}}
+function dropLock(){try{if(lock)lock.release();}catch(e){}lock=null;}
+function pct(){try{return total?Math.max(0,Math.min(100,Math.round(T/total*100))):0;}catch(e){return 0;}}
+function begin(){
+  if(active)return;active=true;cancelled=false;lastPct=-1;title=D.title;
+  const N=native();if(N){try{N.start({title:'ভিডিও তৈরি হচ্ছে',text:'অ্যাপ বন্ধ বা স্ক্রিন অফ থাকলেও কাজ চলবে'}).catch(()=>{});}catch(e){}}
+  getLock();
+  clearInterval(poll);
+  poll=setInterval(()=>{
+    let ex=false;try{ex=!!exporting;}catch(e){}
+    if(!ex){end();return;}
+    const p=pct();
+    D.title='⏳ '+bn(p)+'% · ভিডিও তৈরি হচ্ছে';
+    if(p!==lastPct){lastPct=p;const N2=native();if(N2){try{N2.update({percent:p,text:p+'%'}).catch(()=>{});}catch(e){}}}
+    if(!lock&&!D.hidden)getLock();
+  },500);
+}
+function end(){
+  if(!active)return;active=false;clearInterval(poll);dropLock();
+  const ok=!cancelled,N=native();
+  if(N){try{N.stop({done:ok,title:ok?'✅ ভিডিও তৈরি হয়েছে':'',text:ok?'অ্যাপ খুলে সেভ বা শেয়ার করুন':''}).catch(()=>{});}catch(e){}}
+  D.title=ok?'✅ ভিডিও তৈরি সম্পন্ন · '+title:title;
+  setTimeout(()=>{if(!active)D.title=title;},5000);
+}
+D.addEventListener('click',e=>{if(e.target&&e.target.closest&&e.target.closest('#exCancel'))cancelled=true;},true);
+D.addEventListener('visibilitychange',()=>{if(active&&!D.hidden)getLock();});
+try{
+  const _ex=exportVideo;
+  exportVideo=async function(){
+    cancelled=false;
+    const r=await _ex.apply(this,arguments);
+    let ex=false;try{ex=!!exporting;}catch(e){}
+    if(ex)begin();
+    return r;};
+}catch(e){console.warn('tf17',e);}
+window.tfKeepAlive={begin,end,native};
+})();
+</script><!--/tf17-->
+
 </body>
 </html>

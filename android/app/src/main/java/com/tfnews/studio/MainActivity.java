@@ -295,6 +295,40 @@ public class MainActivity extends Activity {
     }
 
     private class Bridge {
+        /* background video export: foreground service + wake lock + progress notification */
+        @JavascriptInterface
+        public void workStart(final String title, final String text) {
+            runOnUiThread(() -> {
+                try {
+                    if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                        requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 14);
+                    }
+                    Intent i = new Intent(MainActivity.this, TFWorkService.class);
+                    i.setAction(TFWorkService.ACTION_START);
+                    i.putExtra("title", title);
+                    i.putExtra("text", text);
+                    androidx.core.content.ContextCompat.startForegroundService(MainActivity.this, i);
+                    if (web != null) web.resumeTimers();
+                } catch (Throwable e) { }
+            });
+        }
+
+        @JavascriptInterface
+        public void workUpdate(int percent, String text) {
+            try {
+                TFWorkService s = TFWorkService.inst;
+                if (s != null) s.progress(percent, text);
+            } catch (Throwable e) { }
+        }
+
+        @JavascriptInterface
+        public void workStop(boolean done, String title, String text) {
+            try {
+                TFWorkService s = TFWorkService.inst;
+                if (s != null) s.finish(done, title, text);
+            } catch (Throwable e) { }
+        }
+
         @JavascriptInterface
         public boolean saveBegin(String name, String mime) {
             try {
