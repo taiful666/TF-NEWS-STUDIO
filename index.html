@@ -488,6 +488,7 @@ body.tf2 .srow .gear{background:#F4F1EC;border-radius:8px;height:34px;width:36px
   <div class="nwstat"><span class="dot"></span><span id="nwStat">লোড হচ্ছে…</span></div>
   <input id="nwQ" type="text" placeholder="খবর খুঁজুন (যেমন: বৃষ্টি, নির্বাচন)">
   <div class="chips" id="nwChips"></div>
+   <button class="ghost small" id="nwTop5" type="button" style="width:100%;margin:2px 0 8px">＋ ওপরের সেরা ৫টি বাছুন</button>
   <div id="nwList" class="nwlist"></div>
   <button class="ghost small hidden" id="nwMore" style="margin:12px auto;display:block">আরও খবর দেখুন</button>
   <p class="hint">খবরে চাপ দিলেই বাছাই হবে (যে ক্রমে বাছবেন, ভিডিওতে সেই ক্রমে আসবে)। 👁 চাপলে বিস্তারিত।</p>
@@ -3924,7 +3925,7 @@ relayout(false);
 // Keys are kept ONLY in this browser (localStorage / sessionStorage). They are never written into the
 // project file, the page code, or GitHub.
 const TTS=settings.tts=Object.assign({prov:'gemini',gVoice:'Charon',gModel:'gemini-3.1-flash-tts-preview',gStyle:'anchor',
-  cVoice:'',cVoiceName:'',cModel:'sonic-3.5',cSpeed:1,cEmotion:'neutral',lang:'bn',gap:.35,chGap:.6},settings.tts||{});
+  cVoice:'',cVoiceName:'',cModel:'sonic-3.5',cSpeed:1,cEmotion:'neutral',vVoice:'',vVoiceName:'',vSpeed:1,lang:'bn',gap:.35,chGap:.6},settings.tts||{});
 const KS={get(k){try{return localStorage.getItem(k)||sessionStorage.getItem(k)||'';}catch(e){return'';}},
   set(k,v,remember){try{localStorage.removeItem(k);sessionStorage.removeItem(k);if(v)(remember?localStorage:sessionStorage).setItem(k,v);}catch(e){}},
   del(k){try{localStorage.removeItem(k);sessionStorage.removeItem(k);}catch(e){}}};
@@ -3973,13 +3974,112 @@ async function ttsCartesia(text){
       if(r.status===401||r.status===403)throw new Error('BADKEY');let m=t;try{const j=JSON.parse(t);m=j.message||j.error||(j.detail&&JSON.stringify(j.detail))||t;}catch(e){}throw new Error('Cartesia: '+String(m).slice(0,180));}
     return await decodeAny(await r.arrayBuffer());}
   throw new Error('Cartesia বারবার ব্যস্ত বলছে। একটু পরে চেষ্টা করুন।');}
-function ttsKey(text){return[TTS.prov,TTS.prov==='gemini'?TTS.gVoice+'|'+TTS.gModel+'|'+TTS.gStyle:TTS.cVoice+'|'+TTS.cModel+'|'+TTS.cSpeed+'|'+TTS.cEmotion+'|'+TTS.lang,text].join('§');}
-async function ttsOne(text){const k=ttsKey(text);if(ttsCache.has(k))return ttsCache.get(k);const b=TTS.prov==='cartesia'?await ttsCartesia(text):await ttsGemini(text);if(ttsCache.size>400)ttsCache.clear();ttsCache.set(k,b);return b;}
+/* ===================== voiceCraftService — VoiceCraft (voicecraft.com.bd) =====================
+   In a browser the calls go straight to VoiceCraft (fetch); if the browser blocks them (CORS) a clear message says so.
+   The key stays in this browser's localStorage only — never in the project file or on GitHub. */
+const voiceCraftService=(function(){
+  /* VoiceCraft API (https://voicecraft.com.bd/docs):
+     POST /text-to-speech {text, voice_ref:"vk_…"|id, speed, language_code, output_format} → 201 {generation:{id, audio:"/api/v1/generations/{id}/audio"}}
+     GET  /generations/{id}/audio → the audio file
+     GET  /voices (own clones) · /voices/saved · /voices/library?lang=bn&q=…&page=1&per=100 → {data:[{id,name,gender,languages,voice_key}]}
+     Errors: 401 {error} · 402 credits · 422 {message, errors} · 429 Retry-After */
+  const ORIGIN='https://voicecraft.com.bd',BASE=ORIGIN+'/api/v1';
+  const KEY='tfx_vckey';
+  const A=()=>window.Android;
+  const native=()=>!!(A()&&typeof A().httpReq==='function');
+  const key={
+    get(){try{if(A()&&A().secGet)return A().secGet(KEY)||'';}catch(e){}try{return localStorage.getItem(KEY)||'';}catch(e){return'';}},
+    set(v){let ok=false;try{if(A()&&A().secSet)ok=!!A().secSet(KEY,v);}catch(e){}try{if(ok)localStorage.removeItem(KEY);else localStorage.setItem(KEY,v);}catch(e){}return true;},
+    del(){try{if(A()&&A().secDel)A().secDel(KEY);}catch(e){}try{localStorage.removeItem(KEY);}catch(e){}}};
+  const cbs={};window.tfReqCb=(id,json)=>{const f=cbs[id];if(f){delete cbs[id];f(json);}};
+  function nativeReq(method,url,headers,body){return new Promise((res,rej)=>{const id='vc'+Date.now().toString(36)+Math.random().toString(36).slice(2);
+    const t=setTimeout(()=>{delete cbs[id];rej(new Error('VC_TIMEOUT'));},200000);
+    cbs[id]=json=>{clearTimeout(t);let j;try{j=JSON.parse(json);}catch(e){return rej(new Error('NET'));}
+      if(!j.status)return rej(new Error('NET'));res({status:j.status,type:String(j.type||'').toLowerCase(),retryAfter:j.retryAfter,bytes:j.b64?b64bytes(j.b64):new Uint8Array(0)});};
+    try{A().httpReq(id,method,url,JSON.stringify(headers||{}),body||'');}catch(e){clearTimeout(t);delete cbs[id];rej(new Error('NET'));}});}
+  async function webReq(method,url,headers,body){let r;
+    try{r=await fetch(url,{method,headers,body:body||undefined});}
+    catch(e){throw new Error(navigator.onLine===false?'NET':'VC_CORS');}   // a fetch that fails with the network up is almost always CORS
+    return{status:r.status,type:String(r.headers.get('content-type')||'').toLowerCase(),retryAfter:r.headers.get('retry-after'),bytes:new Uint8Array(await r.arrayBuffer())};}
+  async function req(method,path,body,accept){const k=key.get();if(!k)throw new Error('NOKEY');
+    const url=/^https:/.test(path)?path:(path.startsWith('/api/')?ORIGIN+path:BASE+path);
+    const h={'Authorization':'Bearer '+k,'Accept':accept||'application/json'};if(body)h['Content-Type']='application/json';
+    return native()?nativeReq(method,url,h,body?JSON.stringify(body):''):webReq(method,url,h,body?JSON.stringify(body):undefined);}
+  const txt=b=>{try{return new TextDecoder().decode(b);}catch(e){return'';}};
+  const json=r=>{try{return JSON.parse(txt(r.bytes));}catch(e){return null;}};
+  function errOf(r){const j=json(r);let m='';
+    if(j){if(j.errors&&typeof j.errors==='object'){m=[].concat(...Object.values(j.errors).map(v=>Array.isArray(v)?v:[v])).map(String).join(' • ');}
+      if(!m)m=j.message||j.error||'';if(typeof m==='object')m=JSON.stringify(m);}
+    if(!m)m=txt(r.bytes);
+    m=String(m||'').replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim().slice(0,300);
+    if(r.status===401)return new Error('BADKEY');
+    if(r.status===402)return new Error('VC_CREDIT');
+    if(r.status===403)return new Error('VC_KEYTYPE');
+    if(r.status===429)return new Error('VC_RATE');
+    if(r.status===422&&/voice/i.test(m)){const e=new Error(/required/i.test(m)?'VC_NEEDVOICE':'VC_BADVOICE');e.detail=m;return e;}
+    return new Error('VoiceCraft ('+r.status+'): '+(m||'অজানা সমস্যা'));}
+  const isAudio=(type,b)=>/^audio\/|octet-stream|application\/ogg/.test(type)||(b.length>4&&((b[0]===82&&b[1]===73&&b[2]===70&&b[3]===70)||(b[0]===73&&b[1]===68&&b[2]===51)||(b[0]===255&&(b[1]&224)===224)||(b[0]===79&&b[1]===103&&b[2]===103)));
+  const decode=b=>decodeAny(b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength));
+  const wait=async(s,opt)=>{for(let i=s;i>0;i--){if(opt.cancelled&&opt.cancelled())throw new Error('CANCEL');if(opt.onWait)opt.onWait(i);await sleep(1000);}};
+  /** text → AudioBuffer. opt: {speed, voiceRef, onWait(sec), onAuto(voice,list), cancelled()} */
+  async function tts(text,opt={}){
+    const body={text:String(text||''),speed:Math.min(2,Math.max(.5,+opt.speed||1)),language_code:'bn',output_format:'mp3_44100_128'};
+    const ref=String(opt.voiceRef||'').trim();if(ref)body.voice_ref=/^\d+$/.test(ref)?+ref:ref;let triedAuto=!!ref;
+    let gen=null;
+    for(let attempt=0;attempt<7&&!gen;attempt++){
+      if(opt.cancelled&&opt.cancelled())throw new Error('CANCEL');
+      const r=await req('POST','/text-to-speech',body,'application/json');
+      if(r.status===429||r.status>=500){if(attempt===6)throw errOf(r);await wait(Math.min(60,Math.max(5,parseInt(r.retryAfter,10)||(attempt+1)*6)),opt);continue;}
+      if(r.status>=400){const e=errOf(r);
+        if(e.message==='VC_NEEDVOICE'&&!triedAuto){triedAuto=true;let list=[];try{list=await voices();}catch(x){}
+          const v=list.find(x=>x.group==='mine')||list.find(x=>x.group==='saved')||list.find(x=>x.bn)||list[0];
+          if(v){body.voice_ref=v.id;if(opt.onAuto)opt.onAuto(v,list);continue;}}
+        throw e;}
+      if(isAudio(r.type,r.bytes))return await decode(r.bytes);
+      const j=json(r)||{};gen=j.generation||j.data||j;
+      if(!gen||(!gen.audio&&!gen.id))throw new Error('VoiceCraft-এর উত্তরে অডিও পাওয়া যায়নি: '+txt(r.bytes).slice(0,140));}
+    if(!gen)throw new Error('VC_RATE');
+    const path=gen.audio||('/generations/'+gen.id+'/audio');
+    for(let attempt=0;attempt<8;attempt++){   // the file can take a moment after the generation is saved
+      if(opt.cancelled&&opt.cancelled())throw new Error('CANCEL');
+      const a=await req('GET',path,null,'audio/*');
+      if(a.status<300&&a.bytes.length>100)return await decode(a.bytes);
+      if(a.status===401)throw new Error('BADKEY');
+      if(a.status===429||a.status>=500||a.status===404||a.status===409||a.status===202||a.status<300){await sleep(1500);continue;}
+      throw errOf(a);}
+    throw new Error('VoiceCraft ভয়েস বানিয়েছে, কিন্তু অডিও ফাইল নামানো গেল না। একটু পরে আবার চেষ্টা করুন।');}
+  /* voices: your clones, your saved list, and the library (Bangla first) */
+  const gBn={f:'নারী',m:'পুরুষ',n:'নিরপেক্ষ'};
+  function map(v,group){if(!v)return null;const id=v.voice_key||(v.id!=null?String(v.id):'');if(!id)return null;const langs=Array.isArray(v.languages)?v.languages:(v.language?[v.language]:[]);
+    return{id:String(id),name:String(v.name||id),lang:langs.join(', '),bn:langs.some(l=>/^bn/i.test(l)),gender:gBn[v.gender]||'',group,featured:!!v.featured,desc:String(v.description||'')};}
+  async function getList(path,group){try{const r=await req('GET',path);if(r.status===401)throw new Error('BADKEY');if(r.status>=400)return[];const j=json(r)||{};
+    const arr=Array.isArray(j)?j:(Array.isArray(j.data)?j.data:[]);return arr.map(v=>map(v,group)).filter(Boolean);}catch(e){if(e.message==='BADKEY'||e.message==='NOKEY'||e.message==='VC_CORS'||e.message==='NET')throw e;return[];}}
+  function merge(...lists){const seen=new Set(),out=[];for(const l of lists)for(const v of l){if(seen.has(v.id))continue;seen.add(v.id);out.push(v);}return out;}
+  async function voices(){const[mine,saved,bnLib,feat]=await Promise.all([getList('/voices','mine'),getList('/voices/saved','saved'),getList('/voices/library?lang=bn&page=1&per=100','lib'),getList('/voices/library','lib')]);
+    const all=merge(mine,saved,bnLib,feat);if(!all.length)throw new Error('VC_NOLIST');return all;}
+  async function search(q){return getList('/voices/library?q='+encodeURIComponent(q)+'&page=1&per=100','lib');}
+  return{key,tts,voices,search,hasKey:()=>!!key.get(),native};})();
+window.voiceCraftService=voiceCraftService;
+async function ttsVoiceCraft(text){if(typeof speakFix==='function')text=speakFix(text);
+  return voiceCraftService.tts(text,{speed:+TTS.vSpeed||1,voiceRef:TTS.vVoice||'',cancelled:()=>!!(ttsJob&&ttsJob.cancel),
+    onAuto:(v,list)=>{TTS.vVoice=v.id;TTS.vVoiceName=v.name||v.id;save();try{if(list&&list.length){vcList=list;localStorage.setItem('tfx_vcvoices',JSON.stringify(list.slice(0,1500)));}vcPaintVoices();}catch(e){}ttsSay('VoiceCraft-এ ভয়েস দিতেই হয় — "'+TTS.vVoiceName+'" বেছে রাখা হলো (বদলাতে পারবেন)…');},
+    onWait:s=>ttsSay('VoiceCraft ব্যস্ত — '+toBn(s)+' সেকেন্ড পর আবার চেষ্টা… ('+(ttsJob?ttsJob.label:'')+')')});}
+function ttsKey(text){return[TTS.prov,TTS.prov==='gemini'?TTS.gVoice+'|'+TTS.gModel+'|'+TTS.gStyle:TTS.prov==='voicecraft'?TTS.vVoice+'|'+TTS.vSpeed:TTS.cVoice+'|'+TTS.cModel+'|'+TTS.cSpeed+'|'+TTS.cEmotion+'|'+TTS.lang,text].join('§');}
+async function ttsOne(text){const k=ttsKey(text);if(ttsCache.has(k))return ttsCache.get(k);const b=TTS.prov==='cartesia'?await ttsCartesia(text):TTS.prov==='voicecraft'?await ttsVoiceCraft(text):await ttsGemini(text);if(ttsCache.size>400)ttsCache.clear();ttsCache.set(k,b);return b;}
 function trimSil(buf){const d=buf.getChannelData(0);let pk=0;for(let i=0;i<d.length;i++){const a=d[i]<0?-d[i]:d[i];if(a>pk)pk=a;}const th=Math.max(.004,pk*.02);
   let a=0;while(a<d.length&&Math.abs(d[a])<th)a++;let b=d.length-1;while(b>a&&Math.abs(d[b])<th)b--;const pad=Math.round(buf.sampleRate*.04);a=Math.max(0,a-pad);b=Math.min(d.length-1,b+pad);return{d,a,b,sr:buf.sampleRate};}
 async function to48(buf){if(buf.sampleRate===48000&&buf.numberOfChannels===1)return buf.getChannelData(0);const oc=new OfflineAudioContext(1,Math.ceil(buf.duration*48000),48000);const s=oc.createBufferSource();s.buffer=buf;s.connect(oc.destination);s.start();return(await oc.startRendering()).getChannelData(0);}
 function ttsErr(e){const m=String(e&&e.message||e);
-  if(m==='NOKEY')return TTS.prov==='cartesia'?'আগে Cartesia API কী দিন।':'আগে Gemini API কী দিন (এই কার্ডে বা "খবর" ধাপের AI অংশে)।';
+  if(m==='NOKEY')return TTS.prov==='cartesia'?'আগে Cartesia API কী দিন।':TTS.prov==='voicecraft'?'আগে VoiceCraft API কী দিন ও সেভ করুন।':'আগে Gemini API কী দিন (এই কার্ডে বা "খবর" ধাপের AI অংশে)।';
+  if(m==='BADKEY'&&TTS.prov==='voicecraft')return 'VoiceCraft API কী ঠিক নেই বা বাতিল (401)। voicecraft.com.bd › API Keys থেকে নতুন কী নিয়ে দিন।';
+  if(m==='VC_CREDIT')return 'VoiceCraft-এ ক্রেডিট শেষ (402)। voicecraft.com.bd › Subscription থেকে ক্রেডিট দেখুন / রিচার্জ করুন।';
+  if(m==='VC_RATE')return 'VoiceCraft বলছে খুব দ্রুত অনেক অনুরোধ গেছে (429)। এক-দুই মিনিট পরে আবার চেষ্টা করুন।';
+  if(m==='VC_CORS')return 'ব্রাউজার VoiceCraft-এ সরাসরি যাওয়া আটকে দিয়েছে (CORS)। এটা ব্রাউজারের নিরাপত্তা নিয়ম — TF News Studio অ্যান্ড্রয়েড অ্যাপে এই সমস্যা হয় না। ওয়েবে চালাতে VoiceCraft-কে (WhatsApp) বলুন taiful666.github.io থেকে API ব্যবহারের অনুমতি (CORS) দিতে।';
+  if(m==='VC_TIMEOUT')return 'VoiceCraft অনেকক্ষণ উত্তর দেয়নি। ইন্টারনেট দেখে আবার চেষ্টা করুন।';
+  if(m==='VC_BADVOICE')return 'এই ভয়েসটা VoiceCraft-এ ব্যবহার করা যাচ্ছে না (ভুল ID, অথবা ভয়েসটা আপনার নয় / লাইব্রেরিতে নেই)। "ভয়েস তালিকা আনুন" থেকে আবার বেছে নিন।'+(e&&e.detail?' ('+e.detail+')':'');
+  if(m==='VC_KEYTYPE')return 'এই API কী দিয়ে ভয়েস বানানো যায় না (403)। VoiceCraft-এর API Keys পাতা থেকে একটা standard কী বানিয়ে দিন।';
+  if(m==='VC_NEEDVOICE')return 'VoiceCraft বলছে একটা ভয়েস দিতেই হবে। "ভয়েস তালিকা আনুন" চেপে একটা বেছে নিন, অথবা ভয়েস ID (vk_…) পেস্ট করুন।';
+  if(m==='VC_NOLIST')return 'VoiceCraft থেকে কোনো ভয়েস পাওয়া গেল না। VoiceCraft-এর Voice Library থেকে একটা ভয়েসের ID (vk_ দিয়ে শুরু) কপি করে পেস্ট করুন।';
   if(m==='BADKEY')return 'API কী ঠিক নেই বা মেয়াদ শেষ। নতুন কী দিন।';
   if(m==='NOVOICE')return 'আগে একটা Cartesia ভয়েস বেছে নিন ("ভয়েস তালিকা আনুন")।';
   if(m==='NET')return 'সার্ভারে পৌঁছানো যায়নি। ইন্টারনেট দেখুন। অফিস নেটওয়ার্কে আটকে থাকলে অন্য নেটওয়ার্কে চেষ্টা করুন।';
@@ -4008,7 +4108,7 @@ async function ttsBuildAll(){
     // exact timing: every scene starts where its own sentence starts
     applyMarks(marks,end);
     ttsSay('✔ AI ভয়েস তৈরি হয়েছে ('+fmtTime(end)+')। প্রতিটা দৃশ্য ঠিক নিজের বাক্যের সাথে মেলানো। "চালান" চেপে শুনুন।',true);
-    setStatus('✔ AI ভয়েস ('+(TTS.prov==='cartesia'?'Cartesia':'Gemini')+') বসানো হয়েছে, দৃশ্যের সাথে একদম মেলানো।',true);
+    setStatus('✔ AI ভয়েস ('+(TTS.prov==='cartesia'?'Cartesia':TTS.prov==='voicecraft'?'VoiceCraft':'Gemini')+') বসানো হয়েছে, দৃশ্যের সাথে একদম মেলানো।',true);
   }catch(e){console.warn('TTS',e);ttsSay('✖ '+ttsErr(e));}
   finally{ttsJob=null;ttsUI();}}
 async function ttsSample(){const sc=scenes.find(s=>!s.special&&!s.isChapter&&ttsText(s.text));const t=sc?ttsSpeak(sc.text):'আসসালামু আলাইকুম। আজকের প্রধান খবরগুলো দেখে নিন।';
@@ -4031,7 +4131,7 @@ async function cartVoices(){ttsSay('ভয়েস তালিকা আনা
 const ttc=D.createElement('div');ttc.className='card';ttc.id='tfTTS';ttc.dataset.tfPlaced=1;
 ttc.innerHTML=`<h2>🤖 লেখা থেকে AI ভয়েস</h2>
 <p class="hint" style="margin:-4px 0 10px">স্ক্রিপ্টের প্রতিটা দৃশ্য আলাদা করে পড়ানো হয়, তাই ছবি আর কথা একদম ঠিক জায়গায় মিলে যায়।</p>
-<div class="segc" id="ttsProv"><button data-p="gemini">Gemini</button><button data-p="cartesia">Cartesia</button></div>
+<div class="segc" id="ttsProv"><button data-p="gemini">Gemini</button><button data-p="cartesia">Cartesia</button><button data-p="voicecraft">VoiceCraft</button></div>
 <div id="ttsG">
  <label>Gemini API কী <small class="keyst" id="gKeySt"></small><input type="password" id="ttsGKey" placeholder="AIza…" autocomplete="off"></label>
  <div class="settings"><label>ভয়েস<select id="ttsGVoice"></select></label><label>পড়ার ভঙ্গি<select id="ttsGStyle"><option value="anchor">সংবাদ পাঠক</option><option value="calm">শান্ত ও স্বাভাবিক</option><option value="lively">প্রাণবন্ত</option><option value="none">কোনো নির্দেশ নয়</option></select></label>
@@ -4047,17 +4147,28 @@ ttc.innerHTML=`<h2>🤖 লেখা থেকে AI ভয়েস</h2>
  <label>আবেগ<select id="ttsCEmotion"><option value="neutral">স্বাভাবিক</option><option value="calm">শান্ত</option><option value="content">সন্তুষ্ট</option><option value="sad">দুঃখী</option><option value="angry">রাগী</option></select></label>
  <label style="grid-column:1/-1">গতি <b id="ttsCSpeedV"></b><input type="range" id="ttsCSpeed" min="0.6" max="1.5" step="0.05"></label></div>
 </div>
+<div id="ttsV" class="hidden">
+ <div id="vcKeyHave" class="hidden" style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:6px 0 10px">✔ VoiceCraft কী সেভ করা আছে <code id="vcKeyTail" style="opacity:.7"></code><span style="flex:1"></span><button class="ghost small" id="ttsVChange" type="button">বদলান</button><button class="ghost small" id="ttsVDel" type="button">🗑 মুছুন</button></div>
+ <div id="vcKeyNew"><label>VoiceCraft API কী <small>(sk_vc_ দিয়ে শুরু — voicecraft.com.bd › API Keys)</small><span style="display:flex;gap:8px;margin-top:4px"><input type="password" id="ttsVKey" placeholder="sk_vc_…" autocomplete="new-password" autocapitalize="off" spellcheck="false" style="flex:1;min-width:0"><button class="ghost small" id="ttsVEye" type="button">👁 দেখান</button></span></label>
+  <div class="row" style="gap:8px;margin:8px 0"><button class="red small" id="ttsVSave" type="button">💾 কী সেভ করুন</button><button class="ghost small hidden" id="ttsVCancel" type="button">বাতিল</button></div></div>
+ <div class="row" style="gap:8px;margin:8px 0"><button class="ghost small" id="ttsVTest" type="button">🔌 সংযোগ পরীক্ষা</button><button class="ghost small" id="ttsVList" type="button">🔄 ভয়েস তালিকা আনুন</button></div>
+ <div class="settings"><label style="grid-column:1/-1" id="ttsVSearchL" class="hidden">ভয়েস খুঁজুন<input id="ttsVSearch" placeholder="🔍 নাম, ভাষা… (VoiceCraft-এর পুরো লাইব্রেরিতেও খোঁজে)" autocomplete="off"></label>
+ <label style="grid-column:1/-1">ভয়েস <small id="ttsVCount"></small><select id="ttsVVoice"></select></label>
+ <label style="grid-column:1/-1">অথবা ভয়েস ID পেস্ট করুন<input id="ttsVVoiceId" placeholder="vk_… বা নম্বর" autocomplete="off" autocapitalize="off" spellcheck="false" name="vc-voice-id"></label>
+ <label style="grid-column:1/-1">গতি <b id="ttsVSpeedV"></b><input type="range" id="ttsVSpeed" min="0.5" max="2" step="0.05"></label></div>
+</div>
 <div class="settings" style="margin-top:8px"><label>বাক্যের মাঝে বিরতি<select id="ttsGap"><option value="0.2">ছোট</option><option value="0.35">স্বাভাবিক</option><option value="0.55">লম্বা</option></select></label>
  <label>নতুন খবরের আগে বিরতি<select id="ttsChGap"><option value="0.4">ছোট</option><option value="0.6">স্বাভাবিক</option><option value="1">লম্বা</option></select></label></div>
 <div class="row" style="gap:8px;margin-top:12px"><button class="ghost" id="ttsSample">▶ নমুনা শুনুন</button><button class="red" id="ttsGo">🎙 পুরো স্ক্রিপ্টের ভয়েস বানান</button><button class="ghost hidden" id="ttsStop">✖ থামান</button></div>
 <div class="status hidden" id="ttsStatus"></div>
-<div class="hint" style="margin-top:8px">🔒 API কী শুধু আপনার এই ব্রাউজারে থাকে — প্রজেক্ট ফাইলে বা GitHub-এ কখনো যায় না। খরচ আপনার Gemini/Cartesia অ্যাকাউন্ট থেকে কাটবে।</div>`;
+<div class="hint" style="margin-top:8px">🔒 API কী শুধু আপনার এই ব্রাউজারে থাকে — প্রজেক্ট ফাইলে বা GitHub-এ কখনো যায় না। খরচ আপনার Gemini/Cartesia/VoiceCraft অ্যাকাউন্ট থেকে কাটবে।</div>`;
 {const vc=card('#audioFile');paneEl.voice.insertBefore(ttc,vc||paneEl.voice.children[1]||null);}
 $('#ttsGVoice').innerHTML=G_VOICES.map(([v,g,d])=>`<option value="${v}">${v} — ${g}, ${d}</option>`).join('');
 function ttsUI(){const busy=!!ttsJob;$('#ttsProv').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.p===TTS.prov));
-  $('#ttsG').classList.toggle('hidden',TTS.prov!=='gemini');$('#ttsC').classList.toggle('hidden',TTS.prov!=='cartesia');
+  $('#ttsG').classList.toggle('hidden',TTS.prov!=='gemini');$('#ttsC').classList.toggle('hidden',TTS.prov!=='cartesia');$('#ttsV').classList.toggle('hidden',TTS.prov!=='voicecraft');
   const gk=KS.get('tfx_gkey'),ck=KS.get('tfx_cartkey');$('#gKeySt').textContent=gk?'✔ দেওয়া আছে':'নেই';$('#cKeySt').textContent=ck?'✔ দেওয়া আছে':'নেই';
-  $('#ttsGo').disabled=busy;$('#ttsSample').disabled=busy;$('#ttsStop').classList.toggle('hidden',!busy);$('#ttsCSpeedV').textContent=toBn((+TTS.cSpeed).toFixed(2))+'x';}
+  $('#ttsGo').disabled=busy;$('#ttsSample').disabled=busy;$('#ttsStop').classList.toggle('hidden',!busy);$('#ttsCSpeedV').textContent=toBn((+TTS.cSpeed).toFixed(2))+'x';
+  if($('#ttsVTest')){$('#ttsVTest').disabled=busy;$('#ttsVSpeedV').textContent=toBn((+TTS.vSpeed||1).toFixed(2))+'x';}}
 $('#ttsProv').querySelectorAll('button').forEach(b=>b.onclick=()=>{TTS.prov=b.dataset.p;save();ttsUI();});
 // keys: shown as dots, never echoed back into the box
 const keyBox=(id,k,also)=>{const e=$('#'+id);e.value='';e.placeholder=KS.get(k)?'•••••••• (দেওয়া আছে — বদলাতে নতুন কী পেস্ট করুন)':e.placeholder;
@@ -4072,6 +4183,59 @@ bindT('ttsGVoice','gVoice');bindT('ttsGStyle','gStyle');bindT('ttsGModel','gMode
 if(TTS.cVoice){const o=D.createElement('option');o.value=TTS.cVoice;o.textContent=TTS.cVoiceName||TTS.cVoice;$('#ttsCVoice').prepend(o);$('#ttsCVoice').value=TTS.cVoice;}
 $('#ttsCVoice').onchange=e=>{TTS.cVoice=e.target.value;TTS.cVoiceName=(e.target.selectedOptions[0]||{}).textContent||'';$('#ttsCVoiceId').value='';save();};
 $('#ttsCVoiceId').addEventListener('change',e=>{const v=e.target.value.trim();if(!v)return;if(!/^[\w-]{8,80}$/.test(v)){alert('ভয়েস ID ঠিক মনে হচ্ছে না।');return;}TTS.cVoice=v;TTS.cVoiceName=v;const s=$('#ttsCVoice');if(![...s.options].some(o=>o.value===v)){const o=D.createElement('option');o.value=v;o.textContent=v;s.prepend(o);}s.value=v;save();});
+/* ---- VoiceCraft settings: key (saved key is never shown again, only its last letters), connection test, voice list + search, speed ---- */
+let vcList=(()=>{try{return JSON.parse(localStorage.getItem('tfx_vcvoices')||'[]')||[];}catch(e){return[];}})();
+const vcIsBn=v=>!!v.bn||/^bn|bangla|bengali|বাংলা/i.test(v.lang||'');
+function vcPaintVoices(){const sel=$('#ttsVVoice'),q=($('#ttsVSearch').value||'').trim().toLowerCase();
+  sel.innerHTML='<option value="">— একটা ভয়েস বেছে নিন —</option>';
+  const m=vcList.filter(v=>!q||(v.name+' '+v.id+' '+(v.lang||'')+' '+(v.gender||'')+' '+(v.desc||'')).toLowerCase().includes(q));
+  const grp=(label,arr)=>{if(!arr.length)return;const g=D.createElement('optgroup');g.label=label+' ('+toBn(arr.length)+')';
+    arr.forEach(v=>{const o=D.createElement('option');o.value=v.id;o.textContent=v.name+(v.gender?' · '+v.gender:'')+(v.lang?' ('+v.lang+')':'');g.appendChild(o);});sel.appendChild(g);};
+  grp('আমার ভয়েস',m.filter(v=>v.group==='mine'||v.mine));grp('সেভ করা ভয়েস',m.filter(v=>v.group==='saved'));
+  const lib=m.filter(v=>v.group!=='mine'&&!v.mine&&v.group!=='saved');grp('বাংলা ভয়েস',lib.filter(vcIsBn));grp('অন্যান্য ভয়েস',lib.filter(v=>!vcIsBn(v)));
+  if(TTS.vVoice&&![...sel.options].some(o=>o.value===TTS.vVoice)){const o=D.createElement('option');o.value=TTS.vVoice;o.textContent='✔ '+(TTS.vVoiceName||TTS.vVoice);sel.options[0].after(o);}
+  sel.value=TTS.vVoice||'';
+  const sw=$('#ttsVSearchL')||$('#ttsVSearch');sw.classList.toggle('hidden',!vcList.length);
+  $('#ttsVCount').textContent=vcList.length?(q?toBn(m.length)+'টা মিলেছে, মোট '+toBn(vcList.length)+'টা':'মোট '+toBn(vcList.length)+'টা ভয়েস'):'';}
+async function vcVoices(){ttsSay('VoiceCraft থেকে ভয়েস তালিকা আনা হচ্ছে…');
+  try{vcList=await voiceCraftService.voices();try{localStorage.setItem('tfx_vcvoices',JSON.stringify(vcList.slice(0,1500)));}catch(e){}
+    vcPaintVoices();ttsSay('✔ '+toBn(vcList.length)+'টা ভয়েস পাওয়া গেছে। খুঁজে একটা বেছে নিন — সেটাই সেভ থাকবে।',true);}
+  catch(e){ttsSay('✖ '+ttsErr(e));}}
+let vcEditing=false;
+const vcTail=k=>k?(k.slice(0,6)+'…'+k.slice(-4)):'';
+function vcKeyView(){const has=voiceCraftService.hasKey();
+  $('#vcKeyHave').classList.toggle('hidden',!has||vcEditing);$('#vcKeyNew').classList.toggle('hidden',has&&!vcEditing);
+  $('#vcKeyTail').textContent=has?vcTail(voiceCraftService.key.get()):'';$('#ttsVCancel').classList.toggle('hidden',!(has&&vcEditing));}
+function vcSaveTyped(){const e=$('#ttsVKey');const v=e.value.trim();if(!v)return 'none';
+  if(/\s/.test(v)||v.length<10){alert('কীটা ঠিক মনে হচ্ছে না। VoiceCraft-এর API Keys পাতা থেকে পুরো কী (sk_vc_…) কপি করে পেস্ট করুন।');return 'bad';}
+  voiceCraftService.key.set(v);e.value='';e.type='password';$('#ttsVEye').textContent='👁 দেখান';vcEditing=false;vcKeyView();ttsUI();return 'saved';}
+$('#ttsVSave').onclick=()=>{const r=vcSaveTyped();
+  if(r==='saved')ttsSay('✔ VoiceCraft কী সেভ হয়েছে। এটা আর কোথাও পুরো দেখানো হবে না — আপনি না মুছলে থেকে যাবে।',true);
+  else if(r==='none')ttsSay('আগে ঘরে কী পেস্ট করুন।');};
+$('#ttsVKey').addEventListener('keydown',ev=>{if(ev.key==='Enter'){ev.preventDefault();$('#ttsVSave').click();}});
+$('#ttsVEye').onclick=()=>{const e=$('#ttsVKey');const show=e.type==='password';e.type=show?'text':'password';$('#ttsVEye').textContent=show?'🙈 লুকান':'👁 দেখান';};   // only what is being typed, never the saved key
+$('#ttsVChange').onclick=()=>{vcEditing=true;vcKeyView();$('#ttsVKey').focus();};
+$('#ttsVCancel').onclick=()=>{vcEditing=false;const e=$('#ttsVKey');e.value='';e.type='password';vcKeyView();};
+$('#ttsVDel').onclick=()=>{if(!confirm('VoiceCraft API কী মুছে ফেলবেন?'))return;
+  voiceCraftService.key.del();vcEditing=false;const e=$('#ttsVKey');e.value='';e.type='password';$('#ttsVEye').textContent='👁 দেখান';vcKeyView();ttsUI();ttsSay('VoiceCraft কী মুছে ফেলা হয়েছে।',true);};
+$('#ttsVTest').onclick=async()=>{if(ttsJob)return;if(vcSaveTyped()==='bad')return;
+  if(!voiceCraftService.hasKey()){ttsSay('✖ আগে VoiceCraft API কী দিন ও "সেভ" চাপুন।');return;}
+  ttsJob={cancel:false,label:'পরীক্ষা'};ttsUI();ttsSay('🔌 VoiceCraft-এ ছোট একটা লেখা পাঠিয়ে পরীক্ষা হচ্ছে…');
+  try{const b=await ttsVoiceCraft('পরীক্ষা চলছে। ভয়েসক্রাফট সংযোগ ঠিক আছে।');const w=toWav(b);const a=new Audio(URL.createObjectURL(w));a.play().catch(()=>{});
+    ttsSay('✔ সংযোগ ঠিক আছে — কী কাজ করছে। পরীক্ষার ভয়েস বাজছে ('+toBn(b.duration.toFixed(1))+' সেকেন্ড)'+(TTS.vVoiceName?' · ভয়েস: '+TTS.vVoiceName:'')+'।',true);}
+  catch(e){ttsSay('✖ '+ttsErr(e));}finally{ttsJob=null;ttsUI();}};
+$('#ttsVList').onclick=vcVoices;
+let vcSrchT=null;$('#ttsVSearch').addEventListener('input',()=>{vcPaintVoices();clearTimeout(vcSrchT);const q=$('#ttsVSearch').value.trim();if(q.length<2||!voiceCraftService.hasKey())return;
+  vcSrchT=setTimeout(async()=>{try{const r=await voiceCraftService.search(q);if(!r.length)return;const seen=new Set(vcList.map(v=>v.id));let add=0;r.forEach(v=>{if(!seen.has(v.id)){vcList.push(v);add++;}});
+    if(add){try{localStorage.setItem('tfx_vcvoices',JSON.stringify(vcList.slice(0,1500)));}catch(e){}vcPaintVoices();}}catch(e){}},600);});
+$('#ttsVVoice').onchange=e=>{TTS.vVoice=e.target.value;TTS.vVoiceName=TTS.vVoice?((e.target.selectedOptions[0]||{}).textContent||'').replace(/^✔ /,''):'';$('#ttsVVoiceId').value='';save();ttsUI();
+  ttsSay(TTS.vVoice?'✔ ভয়েস সেভ হয়েছে: '+TTS.vVoiceName+' — বদল না করা পর্যন্ত এটাই থাকবে।':'VoiceCraft-এ একটা ভয়েস বেছে নিতে হবে।',!!TTS.vVoice);};
+$('#ttsVVoiceId').addEventListener('change',e=>{const v=e.target.value.trim();if(!v)return;
+  if(/^sk_/i.test(v)){e.target.value='';alert('এটা API কী — ভয়েস ID নয়। ভয়েস ID "vk_" দিয়ে শুরু হয়।');return;}
+  if(v.length>120){alert('ভয়েস ID ঠিক মনে হচ্ছে না।');return;}
+  TTS.vVoice=v;TTS.vVoiceName=(vcList.find(x=>x.id===v)||{}).name||v;e.target.value='';save();vcPaintVoices();ttsUI();ttsSay('✔ ভয়েস সেভ হয়েছে: '+TTS.vVoiceName+' — এবার "সংযোগ পরীক্ষা" চাপুন।',true);});
+bindT('ttsVSpeed','vSpeed',true);
+vcKeyView();vcPaintVoices();
 $('#ttsCList').onclick=cartVoices;$('#ttsGo').onclick=ttsBuildAll;$('#ttsSample').onclick=ttsSample;$('#ttsStop').onclick=()=>{if(ttsJob)ttsJob.cancel=true;};
 {const g=$('#gkey');if(g)g.addEventListener('change',()=>setTimeout(ttsUI,50));}
 ttsUI();
@@ -4651,7 +4815,7 @@ function localCaption(){
    script and the words on the video are never touched. */
 const CAP_MAX=2200,CAP_WORDS=["ধর্ষণ", "ধর্ষক", "ধর্ষিত", "গণধর্ষণ", "যৌন হয়রানি", "যৌন নির্যাতন", "যৌনতা", "শ্লীলতাহানি", "পর্নো", "হত্যা", "হত্যাকাণ্ড", "গণহত্যা", "খুন", "খুনি", "আত্মহত্যা", "আত্মঘাতী", "লাশ", "মরদেহ", "মৃতদেহ", "রক্তাক্ত", "জবাই", "গলাকাটা", "কুপিয়ে", "পিটিয়ে", "ছুরিকাঘাত", "নিহত", "নির্যাতন", "হামলা", "সংঘর্ষ", "সহিংসতা", "মামলা", "গ্রেপ্তার", "গ্রেফতার", "অপহরণ", "যুদ্ধ", "বোমা", "বিস্ফোরণ", "ক্ষেপণাস্ত্র", "মিসাইল", "গুলিবিদ্ধ", "গুলিতে", "গুলি চালিয়ে", "গুলি করে", "গোলাগুলি", "অস্ত্র", "সন্ত্রাস", "জঙ্গি", "হুতি", "হামাস", "হিজবুল্লাহ", "তালেবান", "আইএস", "আল-কায়েদা", "মাদক", "ইয়াবা", "হেরোইন", "rape", "raped", "rapist", "sexual assault", "sexual abuse", "harassment", "murder", "murdered", "killed", "killing", "kill", "suicide", "dead body", "corpse", "bloody", "stabbed", "shooting", "shot dead", "gunfire", "bomb", "bombing", "blast", "explosion", "missile", "airstrike", "war", "genocide", "massacre", "terror", "terrorist", "terrorism", "militant", "houthi", "houthis", "hamas", "hezbollah", "taliban", "isis", "al-qaeda", "drugs", "abduction", "kidnap", "kidnapped", "torture", "arrested", "attack", "attacked", "violence", "মারামারি", "কাটাকাটি", "মারধর", "মারপিট", "হাতাহাতি", "ধাওয়া-পাল্টা ধাওয়া", "ধাওয়া পাল্টা ধাওয়া", "লাঠিসোঁটা", "ইটপাটকেল", "রক্ত", "রক্তপাত", "রক্তারক্তি", "জখম", "কোপ", "চাপাতি", "রামদা", "ছুরি", "ছুরিকাহত", "বন্দুক", "পিস্তল", "রিভলভার", "শটগান", "আগ্নেয়াস্ত্র", "গুলিবর্ষণ", "গুলি ছুড়ে", "গুলি ছোড়া", "হাতবোমা", "ককটেল", "পেট্রলবোমা", "অগ্নিসংযোগ", "দগ্ধ", "অগ্নিদগ্ধ", "ঝলসে", "পুড়িয়ে", "মৃত্যু", "প্রাণহানি", "শ্বাসরোধ", "গলা টিপে", "ঝুলন্ত", "বিষপান", "নিপীড়ন", "উত্ত্যক্ত", "ইভটিজিং", "যৌন", "পাচার", "মানবপাচার", "চোরাচালান", "অস্ত্রধারী", "সন্ত্রাসী", "ডাকাতি", "ডাকাত", "ছিনতাই", "চাঁদাবাজি", "লুটপাট", "ভাঙচুর", "তাণ্ডব", "দাঙ্গা", "গণপিটুনি", "পিটুনি", "নৃশংস", "বর্বর", "বীভৎস", "ক্ষতবিক্ষত", "খণ্ডিত", "টুকরো টুকরো", "কঙ্কাল", "শিরশ্ছেদ", "ফাঁসি", "মৃত্যুদণ্ড", "ক্রসফায়ার", "বন্দুকযুদ্ধ", "এনকাউন্টার", "গুম", "জিম্মি", "পণবন্দি", "মুক্তিপণ", "আত্মাহুতি", "গাঁজা", "ফেনসিডিল", "কোকেন", "জুয়া", "ক্যাসিনো", "অশ্লীল", "নগ্ন", "পতিতা", "সংঘাত", "রণক্ষেত্র", "বিমান হামলা", "ড্রোন হামলা", "গণকবর", "blood", "bloodshed", "stab", "stabbing", "gun", "guns", "pistol", "rifle", "firing", "gunman", "wounded", "assault", "assaulted", "beaten", "lynch", "lynching", "mob", "riot", "riots", "arson", "burned alive", "behead", "beheaded", "hanged", "execution", "hostage", "ransom", "trafficking", "smuggling", "cocaine", "heroin", "meth", "gambling", "porn", "nude", "naked", "gore", "brutal", "dead", "death", "deaths", "casualties", "গুলির", "বার গুলি", "ধারালো অস্ত্র"];
 const capRe=(()=>{const esc=w=>w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),srt=a=>a.slice().sort((x,y)=>y.length-x.length).map(esc).join('|');
-  const bn=CAP_WORDS.filter(w=>/[ঀ-৿]/.test(w)),en=CAP_WORDS.filter(w=>!/[ঀ-৿]/.test(w));
+  const W=CAP_WORDS.map(w=>w.normalize('NFC')),bn=W.filter(w=>/[ঀ-৿]/.test(w)),en=W.filter(w=>!/[ঀ-৿]/.test(w));
   return{bn:new RegExp('(?<![\\u0980-\\u09FF])(?:'+srt(bn)+')','g'),en:new RegExp('\\b(?:'+srt(en)+')\\b','gi')};})();
 function capStarWord(w){if(/[ঀ-৿]/.test(w)){let i=1;while(i<w.length){const c=w[i];if(c==='্'){i+=2;continue;}if(/[ঁ-ঃ়া-ৌৗ‌‍]/.test(c)){i++;continue;}break;}if(i>=w.length)i=1;return w.slice(0,i)+'*'+w.slice(i);}return w.length<3?w:w[0]+'*'+w.slice(2);}
 function capMask(s){return String(s||'').normalize('NFC').replace(capRe.bn,capStarWord).replace(capRe.en,capStarWord);}
@@ -4676,8 +4840,10 @@ function localYT(){
   d.push('');d.push('নিয়মিত খবর পেতে '+(settings.brand?settings.brand+' ':'')+'চ্যানেলটি সাবস্ক্রাইব করুন ও বেল আইকন চাপুন। ফেসবুকেও আমাদের পেজটি ফলো করুন, আর আপনার মতামত কমেন্টে জানান।');
   const tags=['খবর','বাংলা খবর','Bangla News','আজকের খবর'];if(settings.brand)tags.push(cl(settings.brand));ch.slice(0,4).forEach(h=>tags.push(h.split(' ').slice(0,3).join(' ')));
   return{thumb:main,title:title,desc:d.join('\n'),tags:[...new Set(tags)].join(', ')};}
-function ytData(){const c=settings.capYT;const l=localYT();if(c&&c.key===key())return Object.assign({},l,c);return l;}
-window.tfYT=ytData;
+function ytRaw(){const c=settings.capYT;const l=localYT();if(c&&c.key===key())return Object.assign({},l,c);return l;}
+/* sensitive words (হত্যা, ধর্ষণ, লাশ …) get a star in what is pasted into YouTube — the same guard as the Facebook caption — so the video is not limited for ads */
+function ytData(){const y=ytRaw();const m=t=>{try{return capMask(t);}catch(e){return String(t||'');}};return Object.assign({},y,{thumb:y.thumb,title:m(y.title).slice(0,100),desc:m(y.desc),tags:m(y.tags)});}
+window.tfYT=ytRaw;   // file name / details inside the MP4: no stars (a * breaks file names)
 function ytText(){const y=ytData();return 'থাম্বনেইলে লেখা:\n'+y.thumb+'\n\nটাইটেল:\n'+y.title+'\n\nডেসক্রিপশন:\n'+y.desc+'\n\nট্যাগ:\n'+y.tags;}
 function curPl(){return settings.capPl==='yt'?'yt':'fb';}
 function caption(){return curPl()==='yt'?ytText():fbCaption();}
@@ -8063,6 +8229,309 @@ try{
 window.tfKeepAlive={begin,end,native};
 })();
 </script><!--/tf17-->
+
+<script id="tfnewsliveShim">/* helpers the live-news module (shared with the phone app) needs on the web */
+if(typeof nwToast!=='function'){window.nwToast=function(m){let t=document.getElementById('tfMobToast');if(!t){t=document.createElement('div');t.id='tfMobToast';t.style.cssText='position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:#23252C;color:#fff;padding:10px 16px;border-radius:12px;z-index:99999;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none';document.body.appendChild(t);}t.textContent=String(m||'');t.style.opacity='1';clearTimeout(window.nwToast.t);window.nwToast.t=setTimeout(()=>t.style.opacity='0',2400);};}
+if(typeof nwLite!=='function'){window.nwLite=function(x){return{title:String(x.title||''),link:x.link,img:x.img||'',imgs:Array.isArray(x.imgs)?x.imgs.slice(0,24):[],sel:Array.isArray(x.sel)?x.sel.slice(0,8):[],text:String(x.text||'').slice(0,6000),desc:String(x.desc||'').slice(0,300),srcName:x.srcName||''};};}
+</script>
+<script id="tfnewslive">/* ===================================================================
+   TF News Studio — live newspaper feed (same module as the phone app)
+   The GitHub robot of "TF FB Reels & Post Maker" collects fresh stories from ~26 papers every 10 minutes
+   (branch live-news, file news.json). This tab shows them: tap a story to pick it (numbered in order),
+   the eye shows details, "সেরা ৫টি" picks the top five. Picked stories go into the same basket as
+   the paper / link tab, so "ভিডিও বানান" works for both.
+   =================================================================== */
+(function TFNewsLive(){
+if(window.__tfNewsLive)return;window.__tfNewsLive=1;
+const D=document;
+if(typeof NW==='undefined'||!D.getElementById('nwLive'))return;
+const NW_FEED='https://raw.githubusercontent.com/taiful666/TFCRFBPOSTMAKERAIMOBILE/live-news/news.json';
+const NW_SRC={prothomalo:'প্রথম আলো',jamuna:'যমুনা টিভি',kalbela:'কালবেলা',bdnews24:'বিডিনিউজ২৪',jugantor:'যুগান্তর',kalerkantho:'কালের কণ্ঠ',samakal:'সমকাল',somoy:'সময় টিভি',jagonews:'জাগো নিউজ',dailystarbn:'ডেইলি স্টার বাংলা',ittefaq:'ইত্তেফাক',bdpratidin:'বাংলাদেশ প্রতিদিন',rtv:'আরটিভি',channel24:'চ্যানেল ২৪',ekattor:'একাত্তর টিভি',ntv:'এনটিভি',channeli:'চ্যানেল আই',dhakapost:'ঢাকা পোস্ট',banglatribune:'বাংলা ট্রিবিউন',banglanews24:'বাংলানিউজ২৪',risingbd:'রাইজিংবিডি',ajkerpatrika:'আজকের পত্রিকা',deshrupantor:'দেশ রূপান্তর',nayadiganta:'নয়া দিগন্তে',manabzamin:'মানবজমিন',inqilab:'ইনকিলাব',bbcbangla:'বিবিসি বাংলা',dailystar:'দ্য ডেইলি স্টার',google:'গুগল নিউজ'};
+if(!NW.src||NW.src==='all'||NW.src==='skip')NW.src='hot';
+try{NW.reg=localStorage.getItem('tfx_nwreg')==='int'?'int':'bd';}catch(e){NW.reg='bd';}
+NW.items=[];NW.updated=null;NW.shown=40;NW.cur=null;NW.loading=false;NW.view=[];if(!NW.refresh)NW.refresh=10;
+const q=s=>D.querySelector(s);
+const SPIN=()=>q('#nwRefresh');
+function stat(t){const e=q('#nwStat');if(e)e.textContent=t;}
+/* ---- "গুরুত্বপূর্ণ দেশের খবর": Bangladesh first, hot news first, no sports / entertainment ---- */
+const HOT=(function(){
+  /* Bangla য় ড় ঢ় come in two spellings (one letter or letter + dot): compare everything in one form */
+  const nf=r=>new RegExp(r.source.normalize('NFD'),r.flags);
+  const SPORT=nf(/খেলা(?!পি)|খেলোয়াড়|ক্রিকেট|ফুটবল|হকি|কাবাডি|বিপিএল|আইপিএল|বিশ্বকাপ|ম্যাচ|টুর্নামেন্ট|প্রিমিয়ার লিগ|লা লিগা|চ্যাম্পিয়নস লিগ|ফিফা|আইসিসি|ওয়ানডে|টি-?টোয়েন্টি|টি২০|স্কোয়াড|অলিম্পিক|এশিয়া কাপ|উইকেট|ব্যাটার|ব্যাটসম্যান|বোলার|মেসি|রোনালদো|নেইমার|বার্সেলোনা|রিয়াল মাদ্রিদ|ম্যানচেস্টার|লিভারপুল|চেলসি|আর্সেনাল|ফর্মুলা ওয়ান|টেনিস|গলফ|অ্যাথলেট|সেমিফাইনাল|কোয়ার্টার ফাইনাল|\b(?:cricket|football|sports?|fifa|icc|bpl|ipl)\b/i);
+  const ENT=nf(/বিনোদন|চলচ্চিত্র|সিনেমা|নাটকে|নাটকের|অভিনেত্রী|অভিনেতা|নায়িকা|বলিউড|টালিউড|হলিউড|ঢালিউড|ওটিটি|ওয়েব সিরিজ|শোবিজ|তারকা|সেলিব্রিটি|গায়ক|গায়িকা|কনসার্ট|ফ্যাশন|রাশিফল|রেসিপি|লাইফস্টাইল|মিউজিক|ট্রেলার|টিজার|বক্স অফিস|রিয়েলিটি শো|সুন্দরী প্রতিযোগিতা|ধারাবাহিক নাটক|\b(?:bollywood|hollywood|movie|film|celebrity|showbiz)\b/i);
+  const FOREIGN=nf(/যুক্তরাষ্ট্র|আমেরিকা|ট্রাম্প|বাইডেন|ইসরায়েল|ইসরাইল|গাজা|ফিলিস্তিন|ইরান|ইউক্রেন|রাশিয়া|পুতিন|চীন|ভারত|পাকিস্তান|আফগানিস্তান|সিরিয়া|লেবানন|ইরাক|ইয়েমেন|তুরস্ক|সৌদি|নেপাল|শ্রীলঙ্কা|মিয়ানমার|ব্রিটেন|ফ্রান্স|জার্মান|জাপান|কানাডা|অস্ট্রেলিয়া|ইউরোপ|নেতানিয়াহু|হামাস|হিজবুল্লাহ|ন্যাটো|ভেনেজুয়েলা|মার্কিন|ইউরোপীয়|দক্ষিণ কোরিয়া|উত্তর কোরিয়া|তাইওয়ান|মালয়েশিয়া|দুবাই|আরব আমিরাত|লন্ডন|ওয়াশিংটন|নয়াদিল্লি|দিল্লি|কলকাতা|ইসলামাবাদ|তেহরান|মস্কো|বেইজিং/);
+  const BD=nf(/বাংলাদেশ|দেশে|দেশের|ঢাকা|চট্টগ্রাম|রাজশাহী|খুলনা|সিলেট|বরিশাল|রংপুর|ময়মনসিংহ|কুমিল্লা|নারায়ণগঞ্জ|গাজীপুর|বগুড়া|যশোর|কক্সবাজার|ফরিদপুর|টাঙ্গাইল|নোয়াখালী|ফেনী|পাবনা|দিনাজপুর|জেলা|উপজেলা|ইউনিয়ন|বিএনপি|আওয়ামী|জামায়াত|শিবির|ছাত্রদল|ছাত্রলীগ|এনসিপি|জাতীয় পার্টি|সংসদ|অন্তর্বর্তী|উপদেষ্টা|ইউনূস|তারেক|হাসিনা|খালেদা|নির্বাচন কমিশন|পুলিশ|র‍্যাব|র্যাব|বিজিবি|আনসার|হাইকোর্ট|সুপ্রিম কোর্ট|আপিল বিভাগ|দুদক|সচিবালয়|গণঅভ্যুত্থান|রোহিঙ্গা|গার্মেন্টস|পোশাকশ্রমিক|পোশাক শ্রমিক|মেট্রোরেল|\bbangladesh\b/i);
+  const HOTW=nf(/সংঘাত|সংঘর্ষ|হামলা|হামলায়|নিহত|গুলি|গুলিবিদ্ধ|গোলাগুলি|গ্রেপ্তার|গ্রেফতার|মামলা|হত্যা|খুন|লাশ|আগুন|অগ্নিকাণ্ড|বিস্ফোরণ|বিক্ষোভ|অবরোধ|হরতাল|ধর্মঘট|আন্দোলন|সমাবেশ|রাজনীতি|রাজনৈতিক|নির্বাচন|ভোট|তফসিল|সরকার|উপদেষ্টা|মন্ত্রী|সংসদ|দুর্ঘটনা|ধর্ষণ|দুর্নীতি|অনিয়ম|ঘুষ|লুট|চাঁদাবাজি|সন্ত্রাসী|জঙ্গি|অস্থিরতা|উত্তেজনা|কারফিউ|১৪৪ ধারা|রিমান্ড|জামিন|রায়|আদেশ|সংকট|সংকটে|ধস|দাম বাড়|দাম কমল|মূল্যবৃদ্ধি|ডলার|গ্যাস সংকট|লোডশেডিং|ভূমিকম্প|বন্যা|ঘূর্ণিঝড়|মৃত্যু|মারা গেছেন|মারা গেল|আটক|উদ্ধার|হুঁশিয়ারি|আল্টিমেটাম|পদত্যাগ|বরখাস্ত|প্রজ্ঞাপন|অভিযান|ভাঙচুর|সহিংসতা|নির্যাতন|সীমান্ত/);
+  const STOP=new Set(['থেকে','জন্য','হয়েছে','করে','করেছে','বলে','এবং','সঙ্গে','নিয়ে','আরও','এখন','শুরু','কিন্তু','হবে','হচ্ছে','দিয়ে','পর্যন্ত','করার','করা','গেল','দিল','নেই','তার','তাঁর','এই','এক','একটি','কোনো','কেন','কী','কি']);
+  const stems=t=>[...new Set(String(t).split(/[^\p{L}\p{M}\p{N}]+/u).filter(w=>w.length>=3&&!STOP.has(w)).map(w=>w.slice(0,4)))];
+  const MIXED=new Set(['bbcbangla','google']);
+  /* ---- v2.8: two tabs — দেশের খবর / আন্তর্জাতিক ---- */
+  const FOREIGN2=nf(/নাইজেরিয়া|সোমালিয়া|সুদান|কঙ্গো|মিসর|মিশর|লিবিয়া|ইথিওপিয়া|কেনিয়া|আফ্রিকা|ব্রাজিল|আর্জেন্টিনা|মেক্সিকো|কলম্বিয়া|ইতালি|স্পেন|পোল্যান্ড|নেদারল্যান্ডস|বেলজিয়াম|সুইডেন|নরওয়ে|ফিনল্যান্ড|ডেনমার্ক|গ্রিস|অস্ট্রিয়া|সুইজারল্যান্ড|হাঙ্গেরি|রোমানিয়া|সার্বিয়া|বেলারুশ|আজারবাইজান|আর্মেনিয়া|কাজাখস্তান|ইন্দোনেশিয়া|থাইল্যান্ড|ভিয়েতনাম|ফিলিপাইন|কম্বোডিয়া|সিঙ্গাপুর|হংকং|ভুটান|মালদ্বীপ|কাতার|কুয়েত|বাহরাইন|ওমান|আমিরাত|জর্ডান|যুক্তরাজ্য|নিউইয়র্ক|কিয়েভ|কিয়েভ|কিইভ|জেলেনস্কি|জিনপিং|মোদি|এরদোয়ান|ম্যাক্রোঁ|স্টারমার|জাতিসংঘ|হরমুজ|লোহিত সাগর|তালেবান|হুতি|হুথি|রিয়াদ|কাশ্মীর|ল্যাটিন আমেরিকা|ব্রিটিশ|ফরাসি|রুশ|পশ্চিম তীর|কোরিয়া|হোয়াইট হাউস|পেন্টাগন|ক্রেমলিন|মধ্যপ্রাচ্য/);
+  // words that are only about Bangladesh (not "দেশে", "সংসদ", "নির্বাচন", "পুলিশ" — those are used for other countries too)
+  const BDS=nf(/বাংলাদেশ|ঢাকা|চট্টগ্রাম|রাজশাহী|খুলনা|সিলেট|বরিশাল|রংপুর|ময়মনসিংহ|কুমিল্লা|নারায়ণগঞ্জ|গাজীপুর|বগুড়া|যশোর|কক্সবাজার|ফরিদপুর|টাঙ্গাইল|নোয়াখালী|ফেনী|পাবনা|দিনাজপুর|জেলা|উপজেলা|বিএনপি|আওয়ামী|জামায়াত|শিবির|ছাত্রদল|ছাত্রলীগ|এনসিপি|জাতীয় পার্টি|অন্তর্বর্তী|উপদেষ্টা|ইউনূস|তারেক|হাসিনা|খালেদা|নির্বাচন কমিশন|র‍্যাব|র্যাব|বিজিবি|আনসার|হাইকোর্ট|দুদক|সচিবালয়|গণঅভ্যুত্থান|রোহিঙ্গা|পোশাকশ্রমিক|মেট্রোরেল|সারাদেশ|দেশজুড়ে|বাংলাদেশি|দেশে অস্থিতিশীলতা|দেশের বিরুদ্ধে|দেশে ফির|প্রবাসী|বিজয়ের ৫৫|বিজয় দিবস|শেয়ারবাজার|রাষ্ট্রপতি|বঙ্গভবন|দেশের আকাশসীমা|দেশের সীমান্ত|প্রতিমন্ত্রী|আইএসপিআর|বিএসএফ|তিস্তা|গঙ্গা চুক্তি|মুক্তিযোদ্ধা|মুক্তিযুদ্ধ|একাত্তর|কেএনএফ|ঢাবি|ঠাকুরগাঁও|পঞ্চগড়|নীলফামারী|লালমনিরহাট|কুড়িগ্রাম|গাইবান্ধা|জয়পুরহাট|নওগাঁ|নাটোর|চাঁপাইনবাবগঞ্জ|সিরাজগঞ্জ|মেহেরপুর|কুষ্টিয়া|চুয়াডাঙ্গা|ঝিনাইদহ|মাগুরা|নড়াইল|সাতক্ষীরা|বাগেরহাট|পিরোজপুর|ঝালকাঠি|পটুয়াখালী|বরগুনা|ভোলা|শেরপুর|জামালপুর|নেত্রকোনা|কিশোরগঞ্জ|মানিকগঞ্জ|মুন্সীগঞ্জ|নরসিংদী|রাজবাড়ী|মাদারীপুর|শরীয়তপুর|গোপালগঞ্জ|সুনামগঞ্জ|হবিগঞ্জ|মৌলভীবাজার|ব্রাহ্মণবাড়িয়া|চাঁদপুর|লক্ষ্মীপুর|খাগড়াছড়ি|রাঙামাটি|বান্দরবান|সাভার|টঙ্গী|বেনাপোল|টেকনাফ|\bbangladesh\b/i);
+  const INTW=nf(/যুদ্ধ|যুদ্ধবিরতি|ক্ষেপণাস্ত্র|ড্রোন|বিমান হামলা|নিষেধাজ্ঞা|শুল্ক|পারমাণবিক|প্রেসিডেন্ট|প্রধানমন্ত্রী|অভ্যুত্থান|চুক্তি|সেনা|শীর্ষ সম্মেলন|বৈঠক|জিম্মি|শরণার্থী/);
+  const INTSEC=nf(/^(world|international|inter-?national|inter-country|world-news|international-news|bishwo|biswa|bishwa|antorjatik|aantorjatik|foreign|global|middle-east|asia|europe|americas?|usa|africa|abroad)$/);
+  const BDSEC=nf(/^(bangladesh|national|politics|country|countries|saradesh|sarades|sara-desh|samagrabangladesh|capital|city-news|district|districts|law-court|law-courts|law-and-crime|crime|ctg|daily-chittagong|chattogram|dhaka|whole-country|sarabangla|bd|election)$/);
+  // light / odd news that is never wanted in either tab (unless the headline is real hot news)
+  const ODD=nf(/(?<![\u0980-\u09FF])(?:অদ্ভুত|বিচিত্র|আজব|অবাক কাণ্ড|ভাইরাল|রহস্যময়|মজার|গিনেস|বিশ্বরেকর্ড|জানেন কি|গবেষণায়|গবেষণা বলছে|বিজ্ঞানীরা|মহাকাশ|নাসা|গ্রহাণু|ছায়াপথ|প্রাণীর|হাঙর|কুমির|ডাইনোসর|লটারি|বিশ্বের সবচেয়ে|বিয়ের আয়োজন|খেলনা|মাইল পাড়ি|চিড়িয়াখানা)/);
+  const HEALTH=nf(/(?<![\u0980-\u09FF])(?:স্বাস্থ্য টিপস|ডায়াবেটিস|হৃদরোগ|ক্যানসারের ঝুঁকি|রক্তচাপ|কোলেস্টেরল|ভিটামিন|পুষ্টি|ব্যায়াম|ঘুমের|মানসিক চাপ|শরীরে|উপকারী|কোন খাবার|খেলে কী|পান করলে|হজম|গ্যাস্ট্রিক|রোগ প্রতিরোধ)/);
+  function secReg(link){let p='';try{p=decodeURIComponent(new URL(link).pathname).toLowerCase();}catch(e){return '';}
+    for(const s of p.split('/').filter(Boolean).slice(0,2)){if(INTSEC.test(s))return 'int';if(BDSEC.test(s))return 'bd';}return '';}
+  function region(x){const head=x.title,bdh=BDS.test(head),fgh=FOREIGN.test(head)||FOREIGN2.test(head),sec=secReg(x.link);
+    const BDDESC=nf(/বাংলাদেশ(?! সময়)|ঢাকা|আইএসপিআর|বিজিবি|অন্তর্বর্তী সরকার|উপদেষ্টা/);
+    if(fgh&&!bdh)return BDDESC.test((x.desc||'').slice(0,200))?'bd':'int';   // the headline names only another country
+    if(sec==='int')return bdh?'bd':'int';
+    if(sec==='bd')return 'bd';
+    if(bdh)return 'bd';
+    const tx=(x.desc||'').slice(0,220);if((FOREIGN.test(tx)||FOREIGN2.test(tx))&&!BDS.test(tx))return 'int';
+    return 'bd';}
+  /* ---- what to leave out of "সব" and the paper chips (v2.6): the paper's own section in the link first
+     (prothomalo.com/sports/…, channel24bd.tv/lifestyle/…), then the headline. ---- */
+  const SEC={
+    'খেলা':'sports sport cricket football khela khelaa khela-dhula games tp-sports lead-sports worldcup world-cup tennis hockey olympic bpl ipl fifa icc',
+    'বিনোদন':'entertainment binodon glitz showbiz bollywood hollywood dhallywood tollywood cinema movie movies film music celebrity ott tv-media tp-anando-nagar anando-nagar binodon-news walk-of-fame viral-video',
+    'লাইফস্টাইল':'health sastho shastho health-tips lifestyle life-style life-living jibonjapon jibon-japon fashion beauty recipe recipes food travel tour horoscope rashifal astrology tp-out-of-home health-tips tips kids children shishu',
+    'ধর্ম':'religion islam islamic dharma dhormo quran ramadan',
+    'ফিচার':'feature features fun cartoon math literature sahitya sahitto shilpo-sahitto onnoalo shurid-shomabesh photo photos photocard gallery photo-gallery archive',
+    'প্রযুক্তি/বিজ্ঞাপন':'technology tech information-technology gadget gadgets science-tech corporate corporatecorner corporate-hero corporate-news job jobs jobs-career career chakri'
+  };
+  const SECW=new Map();Object.entries(SEC).forEach(([k,v])=>v.split(' ').forEach(w=>SECW.set(w,k)));
+  function secWhy(link){let p='';try{p=decodeURIComponent(new URL(link).pathname).toLowerCase();}catch(e){p=String(link||'').toLowerCase();}
+    const seg=p.split('/').filter(Boolean);
+    // the first two parts are the section (prothomalo.com/sports/cricket/…); later parts are the story's own slug
+    for(const s of seg.slice(0,3)){if(/^\d+$/.test(s)||/[ঀ-৿]/.test(s))continue;if(SECW.has(s))return SECW.get(s);}
+    // a slug made of English words (channelionline.com/enzo-maresca-…-lead-sports/)
+    const words=seg.join('-').split(/[-_.]+/);
+    for(let i=0;i<words.length;i++){const w=words[i],w2=w+'-'+(words[i+1]||'');
+      if(/^(sports?|cricket|football|bollywood|hollywood|celebrity|lifestyle|horoscope|recipe|religion)$/.test(w))return SECW.get(w)||'খেলা';
+      if(w2==='world-cup'||w2==='walk-of'||w2==='viral-video')return SECW.get(w2==='walk-of'?'walk-of-fame':w2);}
+    return '';}
+  const SPORT2=nf(/বিসিবি|বাফুফে|অনূর্ধ্ব-?\s?[০-৯\d]+|সেঞ্চুরি|হাফসেঞ্চুরি|ধবলধোলাই|হোয়াইটওয়াশ|টাইব্রেকার|গোলরক্ষক|হ্যাটট্রিক|প্রোটিয়া|টাইগারদের|টাইগাররা|নারী ফুটবল|সাফ চ্যাম্পিয়নশিপ|ব্যাডমিন্টন|ভলিবল|আর্চারি|মাঠের লড়াই|টিভিতে আজকের খেলা|টিভিতে যা দেখবেন|মুশফিক|সাকিব(?! খান)|তাসকিন|মুস্তাফিজ|কোহলি|শচীন|বুমরা|গাভাস্কার|ধোনি|বাবর আজম|রিজওয়ান|এমবাপ্পে|হালান্ড|গার্দিওলা|বেতিস|অ্যাতলেতিকো|বার্সা|ঋতুপর্ণা/);
+  /* weaker words: also common outside sport (কোচ = bus, নাঈম = a name), so a real incident in the headline wins */
+  const SPORT3=nf(/(?<![\u0980-\u09FF])(?:কোচ|সিরিজ(?=.*(ম্যাচ|জয়|হার|দল))|টেস্ট ম্যাচ|ইনিংস|রানে|রানের|উইকেটে|গোলে|গোলের|শিরোপা|চ্যাম্পিয়ন|লিগে|ব্যাটে|দাবা(?!ন)|সাঁতার|অ্যাথলেটিকস|বক্সিং|কুস্তি|শ্যুটিং|তামিম|লিটন|মিরাজ|জাকের|নাঈম|নাইম|অধিনায়ক|ক্যাচ|ফিফটি|শতক(?!রা|ের|ে ))/);
+  const ENT2=nf(/অ্যাওয়ার্ড শো|(?<!অধি)নায়ক|নায়িকা|গানের|নতুন গান|অভিনয়|শুটিং|নাটক|সিরিয়াল|প্রেক্ষাগৃহ|মুক্তি পাচ্ছে|মুক্তি পেল|ফ্যামিলি ম্যান|ভাইরাল ভিডিও|পাত্রের খোঁজে|বাজিমাত|কেয়া পায়েল|শাকিব খান|শাহরুখ|সালমান|আমির খান|দীপিকা|প্রিয়াঙ্কা|জয়া আহসান|মিথিলা|তাহসান|মেহজাবীন/);
+  const LIFE=nf(/লক্ষণ|উপকারিতা|উপকার পাবেন|টিপস|ঘরোয়া উপায়|ত্বকের|ত্বকে|চুলের|চুল পড়া|ওজন কমা|ওজন কমাতে|রূপচর্চা|রান্না|রেসিপি|স্বাদের|পিঠা|খাবার খান|খাবারে|ঘুম থেকে উঠে|সুস্থ থাকতে|ভালো থাকতে|যত্ন নিন|(?<!অ)যত্নে|রাশিফল|প্রেমের|সম্পর্কের|বিয়ের আগে|দাম্পত্য|(?:যে|এই|যেসব)\s*[০-৯\d]+\s*(?:টি\s*)?(?:রোগ|খাবার|উপায়|কারণ|অভ্যাস|ভুল|লক্ষণ|জিনিস|কাজ)/);
+  const RELIG=nf(/নবীজি|নবীজির|রাসুল|রাসূল|মহানবী|সুরা|সূরা|কোরআন|কুরআন|হাদিস|নামাজ|রোজা|জুমা|দোয়া|নেক আমল|আমলনামা|সাহাবি|ইসলামের দৃষ্টিতে|পরকাল|জান্নাত|জাহান্নাম|ফজিলত|শাফাআত|তাফসির|ইবাদত|আল্লাহ|কিয়ামত|কিয়ামাহ|(?<![\u0980-\u09FF])হজ(?:ে|ের|যাত্রী)?(?![\u0980-\u09FF])|ওমরাহ|কোরবানির মাসআলা|মাসআলা|পূজা অর্চনা|প্রার্থনার নিয়ম/);
+  const FEAT=nf(/কবিতা|কবি |উপন্যাস|গল্প|সাহিত্য|জোছনা|জ্যোৎস্না|স্নিগ্ধ|প্রকৃতি|কুয়াশায় ঢাকা|ভ্রমণ|ঘুরে আসুন|ঘুরতে|দর্শনীয়|ইতিহাসে আজকের দিন|আজকের দিনে|জন্মদিনে|স্মরণে|ক্যালকুলাস|আবিষ্কার|বিজ্ঞানী|গণিত|ক্যাপচার দ্য|ফটোগ্রাফি|মেলায় জমজমাট|উৎসব|বর্ণাঢ্য|পুরোনো সংখ্যা|আর্কাইভ|Video Gallery|এর সব খবর|সব খবর$|নগর জীবন|গ্যাজেট|:\s*পর্ব\s*[০-৯\d]+|পাঠক জরিপ|বাজারে (?:এনেছে|আনল|এলো|এল)|লঞ্চ|নতুন মডেল|ব্র্যান্ড অ্যাম্বাসেডর|নিয়োগ বিজ্ঞপ্তি|চাকরির খবর|পাড়াশোনার পাশাপাশি|পড়াশোনার পাশাপাশি/);
+  const NOTICE=nf(/(?:বিদ্যুৎ|গ্যাস|পানি) থাকবে না|যেসব এলাকায়|যেসব মার্কেট|মার্কেট ও দোকান বন্ধ|মার্কেট বন্ধ|নামাজের সময়সূচি|সেহরি|ইফতারের সময়|আজকের আবহাওয়া(?!.*(সতর্ক|ঘূর্ণিঝড়|বন্যা))|আজকের মুদ্রা|সোনার দাম|ভরি|টিকিট পাওয়া যাবে/);
+  const hits=(t,list)=>{const f=new Set();list.forEach(r=>{(t.match(new RegExp(r.source,'g'+r.flags.replace('g','')))||[]).forEach(m=>f.add(m));});return f.size;};
+  const INDIA=nf(/(?:^|\.)(?:abplive\.com|anandabazar\.com|eisamay\.com|sangbadpratidin\.in|zeenews\.india\.com|news18\.com|tv9bangla\.com|bartamanpatrika\.com|aajkaal\.in|thewall\.in|kolkata24x7\.in|bengali\.news18\.com|indiatimes\.com|hindustantimes\.com|ndtv\.com)$/i);
+  const host=l=>{try{return new URL(l).hostname.replace(/^www\./,'');}catch(e){return '';}};
+  function why(x){
+    if(INDIA.test(host(x.link))||/ABP|Anandabazar|আনন্দবাজার|Ei ?Samay|News18|TheWall|Indian Express|Inscript|Sangbad Pratidin|Zee|TV9|Bartaman|Aajkaal|Hindustan|Kolkata/i.test(x.srcName||''))return 'পশ্চিমবঙ্গ/ভারতীয় সাইট';
+    if(/T ?Sports|Khela|খেলা|Cricket|Sports/i.test(x.srcName||''))return 'খেলা';
+    const head=x.title,tx=head+' '+(x.desc||'').slice(0,160),hot=HOTW.test(head);
+    const s=secWhy(x.link);
+    if(s==='খেলা'||s==='বিনোদন')return s;               // the paper itself says sports / entertainment
+    if(SPORT.test(head)||SPORT2.test(head)||(SPORT3.test(head)&&!hot))return 'খেলা';
+    if(ENT.test(head)||ENT2.test(head))return hot&&!/(?<!অধি)নায়ক|নায়িকা|অভিনয়|গান/.test(head)?'':'বিনোদন';
+    if(s)return hot?'':s;                                   // lifestyle / religion / feature: only real news stays
+    if(NOTICE.test(head))return 'সেবা/নোটিশ';
+    if(RELIG.test(head)&&!hot)return 'ধর্ম';
+    if(LIFE.test(head)&&!hot)return 'লাইফস্টাইল';
+    if(FEAT.test(head)&&!hot)return 'ফিচার';
+    if(head.split(/\s+/).length<3||/^[^।]{0,30}[।|]\s*(?:দৈনিক|daily)|\s-\s*[\w.]+\.(?:com|net|org|bd)$/i.test(head))return 'অসম্পূর্ণ শিরোনাম';
+    if(HEALTH.test(head)&&!hot)return 'স্বাস্থ্য টিপস';
+    if(ODD.test(head)&&!hot)return 'বিচিত্র/হালকা খবর';
+    if(!hot&&!BD.test(head)&&hits(tx,[SPORT,SPORT2,SPORT3])>=2)return 'খেলা';
+    if(!hot&&hits(tx,[ENT,ENT2])>=2)return 'বিনোদন';
+    return '';}
+  function enrich(items,now){
+    const post=new Map();
+    items.forEach((x,i)=>{x._st=stems(x.title);x._st.forEach(s=>{if(!post.has(s))post.set(s,[]);post.get(s).push(i);});});
+    items.forEach((x,i)=>{
+      const tx=x.title+' '+(x.desc||'').slice(0,160),head=x.title;
+      x.why=why(x);x.skip=!!x.why;
+      x.reg=region(x);x.bd=x.reg==='bd';
+      // how many different papers carry the same story
+      const cnt=new Map();x._st.forEach(s=>(post.get(s)||[]).forEach(j=>{if(j!==i)cnt.set(j,(cnt.get(j)||0)+1);}));
+      const srcs=new Set();cnt.forEach((c,j)=>{if(c>=3&&items[j].src!==x.src)srcs.add(items[j].src);});x.cov=srcs.size;
+      let hw=0;const m=tx.match(new RegExp(HOTW.source,'g'))||[];if(x.reg==='int')(tx.match(new RegExp(INTW.source,'g'))||[]).forEach(w=>m.push(w));if(m.length)hw=Math.min(4,new Set(m).size);
+      const age=x.date?(now-x.date)/3600000:48;
+      const fresh=age<1?4:age<3?3:age<6?2:age<12?1:age<24?0:-3;
+      x.hot=x.skip?-1:hw*3+Math.min(8,x.cov*2)+fresh+(x.reg==='bd'?(BDS.test(head)?1:0):(FOREIGN.test(head)||FOREIGN2.test(head)?1:0));
+      x.hotOK=x.hot>=6&&(hw>0||(x.reg==='int'&&x.cov>=2))&&age<24;   // দেশের খবর: only stories with real hot words (politics, violence, crisis)
+    });
+  }
+  function pick(items,n,exclude){
+    const out=[],used=[];
+    const L=items.filter(x=>x.hotOK&&!exclude(x)).sort((a,b)=>b.hot-a.hot||(b.date||0)-(a.date||0));
+    for(const x of L){if(out.length>=n)break;const st=new Set(x._st);if(used.some(u=>{let c=0;u.forEach(s=>{if(st.has(s))c++;});return c>=3;}))continue;out.push(x);used.push(st);}
+    return out;
+  }
+  return{enrich,pick,why};
+})();
+
+async function load(){
+  if(NW.loading)return;NW.loading=true;stat('খবর আনা হচ্ছে…');const sp=SPIN();if(sp)sp.classList.add('spin');
+  try{
+    let j;const u=NW_FEED+'?t='+Math.floor(Date.now()/60000);
+    try{const r=await fetch(u,{cache:'no-store'});if(!r.ok)throw new Error('HTTP '+r.status);j=await r.json();}catch(e){if(!NATIVE)throw e;j=JSON.parse(await nget(u));}
+    const out=[],seen=new Set();
+    Object.entries(j.sources||{}).forEach(([id,s])=>(s.items||[]).forEach(it=>{if(!it||!it.title||!it.link)return;const k=nwKey(it.link);if(seen.has(k))return;seen.add(k);
+      const d=it.date?new Date(it.date):null;out.push({title:String(it.title).normalize('NFD').replace(/\s*\|\s*\d{4,}\s*$/,'').replace(/\s+/g,' ').trim(),link:it.link,img:nwFixImg(it.img),desc:String(it.desc||'').normalize('NFD').replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim(),date:d&&!isNaN(d)?d.getTime():0,src:id,srcName:id==='google'&&it.gsrc?it.gsrc:(NW_SRC[id]||id)});}));
+    out.sort((a,b)=>(b.date||0)-(a.date||0));HOT.enrich(out,j.updated?new Date(j.updated).getTime():Date.now());
+    const first=!NW.items.length;const old=new Set(NW.items.map(x=>nwKey(x.link)));
+    out.forEach(x=>{x.fresh=!first&&!old.has(nwKey(x.link));});
+    NW.items=out;NW.updated=j.updated?new Date(j.updated):new Date();NW.loadedAt=Date.now();
+    chips();render();
+  }catch(e){stat('খবর আনা যায়নি — ইন্টারনেট দেখে আবার চেষ্টা করুন');}
+  NW.loading=false;const s2=SPIN();if(s2)s2.classList.remove('spin');
+}
+function statTxt(){if(!NW.updated)return;const n=NW.items.filter(x=>x.fresh).length;const e=q('#nwStat');if(e)e.innerHTML=`${toBn(NW.items.length)}টি খবর · আপডেট ${nwAgo(NW.updated.getTime())}${n?` · <b style="color:#E5391B">নতুন ${toBn(n)}</b>`:''}<small>প্রতি ${toBn(NW.refresh)} মিনিটে নিজে আপডেট হয়</small>`;}
+function regBar(){let r=q('#nwReg');if(!r){r=D.createElement('div');r.className='segc';r.id='nwReg';r.style.margin='0 0 10px';
+    r.innerHTML='<button type="button" data-r="bd">🇧🇩 দেশের খবর</button><button type="button" data-r="int">🌍 আন্তর্জাতিক</button>';
+    q('#nwChips').before(r);r.addEventListener('click',e=>{const b=e.target.closest('button[data-r]');if(!b||b.dataset.r===NW.reg)return;NW.reg=b.dataset.r;try{localStorage.setItem('tfx_nwreg',NW.reg);}catch(x){}
+      if(NW.src!=='hot'&&NW.src!=='all'&&NW.src!=='skip')NW.src='hot';NW.shown=40;q('#nwList').scrollTop=0;chips();render();});}
+  r.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.r===NW.reg));}
+function chips(){regBar();const cnt={};let nSkip=0;NW.items.forEach(x=>{if(x.skip){nSkip++;return;}if(x.reg!==NW.reg)return;cnt[x.src]=(cnt[x.src]||0)+1;});const ids=Object.keys(NW_SRC).filter(id=>cnt[id]);
+  // "বাদ পড়া": sports, entertainment, lifestyle, religion, features — kept out of every other list, shown here to check
+  q('#nwChips').innerHTML=[['hot',NW.reg==='int'?'🔥 সবচেয়ে গুরুত্বপূর্ণ':'🔥 রাজনীতি ও বড় ঘটনা'],['all',NW.reg==='int'?'সব আন্তর্জাতিক':'সব দেশের খবর']].concat(ids.map(id=>[id,NW_SRC[id]])).concat(nSkip?[['skip','🚫 বাদ পড়া '+toBn(nSkip)+'টি']]:[]).map(([id,n])=>`<button data-s="${id}" class="${NW.src===id?'on':''}">${esc(n)}</button>`).join('');}
+function filtered(){const s=(q('#nwQ').value||'').trim().toLowerCase();if(NW.src==='hot'&&!s)return HOT.pick(NW.items,80,x=>x.reg!==NW.reg);
+  if(NW.src==='skip')return NW.items.filter(x=>x.skip&&(!s||x.title.toLowerCase().includes(s)||x.desc.toLowerCase().includes(s)));
+  return NW.items.filter(x=>!x.skip&&x.reg===NW.reg&&(NW.src==='all'||NW.src==='hot'||x.src===NW.src)&&(!s||x.title.toLowerCase().includes(s)||x.desc.toLowerCase().includes(s)));}
+const pos=link=>{const k=nwKey(link);return NW.basket.findIndex(b=>nwKey(b.link)===k)+1;};
+function render(){
+  statTxt();const L=filtered();const box=q('#nwList');
+  if(!L.length){box.innerHTML=`<p class="hint" style="text-align:center;margin:40px 12px">${NW.items.length?'এই খোঁজে কোনো খবর নেই':'খবর লোড হচ্ছে…'}</p>`;q('#nwMore').classList.add('hidden');NW.view=[];return;}
+  box.innerHTML=L.slice(0,NW.shown).map((x,i)=>{const on=nwInBasket(x.link);return `<div class="nwi${on?' sel':''}" data-i="${i}">${x.img?`<img loading="lazy" src="${esc(nwProx(x.img,240))}" data-raw="${esc(x.img)}" onerror="if(this.dataset.raw&&this.src!==this.dataset.raw){this.src=this.dataset.raw;this.dataset.raw=''}else{this.replaceWith(Object.assign(document.createElement('span'),{className:'ph'}))}">`:'<span class="ph"></span>'}<div class="t"><b>${esc(x.title)}</b><small>${x.fresh?'<i class="new">নতুন</i>':''}${esc(x.srcName)} · ${nwAgo(x.date)}${NW.src==='skip'&&x.why?` · <i class="why">${esc(x.why)}</i>`:''}</small></div><button class="eye" type="button" aria-label="বিস্তারিত দেখুন">👁</button><button class="bk${on?' on':''}" type="button" aria-label="বাছাই করুন">${on?toBn(pos(x.link)):'＋'}</button></div>`;}).join('');
+  q('#nwMore').classList.toggle('hidden',L.length<=NW.shown);NW.view=L.slice(0,L.length);
+}
+function toggle(it){
+  const k=nwKey(it.link);const i=NW.basket.findIndex(b=>nwKey(b.link)===k);
+  if(i>=0)NW.basket.splice(i,1);
+  else{if(NW.basket.length>=30){alert('একটা বুলেটিনে সর্বোচ্চ ৩০টি খবর রাখা যায়।');return false;}NW.basket.push(nwLite({title:it.title,link:it.link,img:it.img||'',desc:it.desc||'',srcName:it.srcName||'',text:it.text||''}));}
+  nwSave();nwBasketBar();render();return true;}
+function openSheet(it){NW.cur=it;
+  q('#nwsImg').innerHTML=it.img?`<img src="${esc(nwProx(it.img,900))}" onerror="this.src='${esc(it.img)}';this.onerror=()=>this.remove()">`:'';
+  q('#nwsTitle').textContent=it.title||'(শিরোনাম পাওয়া যায়নি)';q('#nwsMeta').textContent=[it.srcName||nwHost(it.link),it.date?nwAgo(it.date):''].filter(Boolean).join(' · ');
+  q('#nwsDesc').textContent=shortText(it.text||it.desc||'',260);q('#nwsBasket').textContent=nwInBasket(it.link)?'✓ বাছাই করা আছে (সরাতে চাপুন)':'＋ বাছাই করুন';
+  q('#nwSheet').classList.remove('hidden');}
+function closeSheet(){q('#nwSheet').classList.add('hidden');}
+// wiring
+q('#nwTabs').querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>{q('#nwTabs').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));q('#nwLive').classList.toggle('hidden',b.dataset.t!=='live');q('#nwPapers').classList.toggle('hidden',b.dataset.t!=='papers');}));
+q('#nwRefresh').onclick=()=>load();
+q('#nwQ').addEventListener('input',()=>{NW.shown=40;render();});
+q('#nwChips').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;NW.src=b.dataset.s;NW.shown=40;chips();render();});
+q('#nwMore').onclick=()=>{NW.shown+=40;render();};
+q('#nwTop5').onclick=()=>{let n=0;for(const it of HOT.pick(NW.items,40,x=>nwInBasket(x.link)||x.reg!==NW.reg)){if(n>=5||NW.basket.length>=30)break;if(!nwInBasket(it.link)){if(toggle(it))n++;else break;}}if(!n)nwToast('ওপরের খবরগুলো আগেই বাছাই করা আছে');};
+q('#nwList').addEventListener('click',e=>{const row=e.target.closest('.nwi');if(!row)return;const it=NW.view[+row.dataset.i];if(!it)return;if(e.target.closest('.eye')){openSheet(it);return;}toggle(it);});
+q('#nwsClose').onclick=closeSheet;q('#nwSheet').addEventListener('click',e=>{if(e.target.id==='nwSheet')closeSheet();});
+q('#nwsUse').onclick=()=>{if(NW.cur){closeSheet();nwUse([NW.cur]);}};
+q('#nwsBasket').onclick=()=>{if(!NW.cur)return;toggle(NW.cur);openSheet(NW.cur);};
+q('#nwsOpen').onclick=()=>{if(NW.cur){closeSheet();nwOpenPaper(NW.cur.link);}};
+// the basket can change elsewhere (paper tab, "খালি", removing one): keep the numbers in the list right
+try{const _bb=nwBasketBar;let busy=false;nwBasketBar=function(){const r=_bb.apply(this,arguments);if(!busy&&NW.items&&NW.items.length){busy=true;try{render();}catch(e){}busy=false;}return r;};}catch(e){}
+// refresh every N minutes (the feed itself is rebuilt on GitHub every 10 minutes)
+setInterval(()=>{if(!D.hidden)load();},Math.max(2,+NW.refresh||10)*60000);
+setInterval(()=>{if(D.querySelector('#s-news.on'))statTxt();},30000);
+D.addEventListener('visibilitychange',()=>{if(!D.hidden&&NW.loadedAt&&Date.now()-NW.loadedAt>NW.refresh*60000)load();});
+window.tfNewsLive={load,render};
+setTimeout(load,800);
+})();
+</script>
+<script id="tfReadMode">
+/* 📖 Reading design — a video with no voice is made to be READ:
+   • each news sentence is shown whole, large and clear (no half-sentence subtitles),
+   • the words light up at reading pace, with a thin progress line, so the eye knows where it is,
+   • every scene stays on screen long enough to read it (ধীরে / স্বাভাবিক / দ্রুত),
+   • only music plays. With a voice (AI or own) nothing here changes. */
+(function(){'use strict';
+if(window.__tfRead)return;window.__tfRead=1;
+const D=document;
+const g=(f,d)=>{try{return f();}catch(e){return d;}};
+function on(){return g(()=>settings.readMode!==false&&!hasAudio&&!LIVE&&scenes.length>0,false);}
+window.tfReadOn=on;
+const RATE={slow:1.5,normal:1.9,fast:2.5};   // words a second
+const words=t=>String(t||'').trim().split(/\s+/).filter(Boolean);
+const tx=sc=>String((sc&&sc.text)||'').replace(/[*_#`>]/g,'').replace(/\s+/g,' ').trim();
+const body=sc=>sc&&!sc.special&&!sc.isChapter&&!sc.headBlock&&tx(sc).length>0;
+/* 1) time to read */
+if(typeof autoDur==='function'){const _ad=autoDur;autoDur=function(sc){const d=_ad.apply(this,arguments);if(!on()||!body(sc))return d;
+  const n=words(tx(sc)).length,r=RATE[settings.readSpeed]||RATE.normal;return Math.max(4.5,Math.min(45,n/r+1.8));};}
+/* 1b) no news reader (character) in a reading video — only the news photos / animations */
+if(typeof assignShots==='function'){const _as=assignShots;assignShots=function(arr){if(on()){(arr||scenes).forEach(sc=>{sc.shot='field';sc.cutAt=null;sc.anchorSuper=false;});return;}return _as.apply(this,arguments);};}
+/* 2) drawing */
+const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
+function lay(c,s,maxW,size,weight){c.textAlign='left';c.font=weight+' '+size+'px '+FONT;const ws=words(s),out=[];let cur=[],w=0;const sp=c.measureText(' ').width;
+  ws.forEach(x=>{const xw=c.measureText(x).width;if(cur.length&&w+sp+xw>maxW){out.push(cur);cur=[];w=0;}cur.push(x);w+=(cur.length>1?sp:0)+xw;});if(cur.length)out.push(cur);return out;}
+function fit(c,s,maxW,maxH,big,small,weight,lh){let size=big;for(;size>=small;size-=2){const L=lay(c,s,maxW,size,weight);if(L.length*size*lh<=maxH)return{size,pages:[L]};}
+  size=small;const L=lay(c,s,maxW,size,weight);const per=Math.max(1,Math.floor(maxH/(size*lh)));const pages=[];for(let i=0;i<L.length;i+=per)pages.push(L.slice(i,i+per));return{size,pages};}
+function rrect(c,x,y,w,h,r){c.beginPath();if(c.roundRect)c.roundRect(x,y,w,h,r);else c.rect(x,y,w,h);}
+function draw(T){
+  const tt=Math.min(T,Math.max(0,total-.001));const i=sceneAt(tt);const sc=scenes[i];if(!body(sc))return;
+  const t=tt-sc.start,dur=Math.max(.5,sc.dur||1);
+  const A=(typeof ASPECTS!=='undefined'&&ASPECTS[settings.aspect])||[1920,1080];const MW=A[0],MH=A[1];
+  const c=mctx;c.save();c.setTransform(Q,0,0,Q,0,0);c.textAlign='left';c.direction='ltr';c.shadowBlur=0;try{c.letterSpacing='0px';}catch(e){}
+  const s=tx(sc),wide=MW>MH;
+  // where the reading text goes
+  let box,paper=false;
+  if(!wide){const sh=Math.round(1080*MW/1920),free=MH-sh,top=Math.round(free*(MH>1500?.42:.45)),tkH=MH>1500?78:60,tkY=MH>1500?MH-250:MH-tkH;
+    const y0=top+sh+18,y1=(settings.ticker?tkY:MH)-18;if(y1-y0>170){box={x:34,y:y0,w:MW-68,h:y1-y0};paper=true;}}
+  if(!box){const bottom=wide?(settings.ticker?MH-66-22:MH-30):MH-40;const h=wide?Math.round(MH*.34):Math.round(MH*.3);box={x:wide?64:30,y:bottom-h,w:MW-(wide?128:60),h};}
+  const pad=paper?28:34,lh=1.42;const chs=scenes.filter(x=>x.isChapter&&!x.special&&!x.headBlock);let ci=0;for(let j=0;j<=i;j++){const x=scenes[j];if(x.isChapter&&!x.special&&!x.headBlock)ci++;}
+  const pill=chs.length>1&&ci?('খবর '+toBn(ci)+'/'+toBn(chs.length)):'',head=wide?String(sc.chapterTitle||'').trim():'';
+  const hs=paper?(MH>1500?38:30):(wide?30:26);const headH=(head||pill)?hs+22:0;
+  const big=paper?(MH>1500?70:54):(wide?56:44),small=paper?(MH>1500?46:36):(wide?38:30);
+  const F=fit(c,s,box.w-pad*2-14,box.h-pad*2-headH-10,big,small,700,lh);
+  // which page, and how far the reader is (words light up at reading pace, a little ahead of time)
+  const f=clamp((t-.35)/(dur*.86));
+  const lens=F.pages.map(p=>p.reduce((a,l)=>a+l.length,0));const totalW=lens.reduce((a,b)=>a+b,0)||1;
+  let k=f*totalW,pi=0;while(pi<F.pages.length-1&&k>=lens[pi]){k-=lens[pi];pi++;}
+  const lines=F.pages[pi],litW=Math.ceil(k+.001);
+  const usedH=lines.length*F.size*lh+headH;const bh=Math.min(box.h,usedH+pad*2+10);const ease=1-Math.pow(1-clamp(t/.45),3);const by=box.y+(paper?(box.h-bh)/2:box.h-bh)+(1-ease)*36;
+  // panel
+  const appear=clamp(t/.35);c.globalAlpha=appear;
+  if(paper){c.fillStyle='rgba(255,255,255,.78)';rrect(c,box.x,by,box.w,bh,18);c.fill();}
+  else{c.save();c.shadowColor='rgba(0,0,0,.45)';c.shadowBlur=24;c.fillStyle='rgba(9,11,18,.95)';rrect(c,box.x,by,box.w,bh,20);c.fill();c.restore();}
+  c.fillStyle=(typeof C!=='undefined'&&C.red)||'#E5391B';rrect(c,box.x,by,10,bh,5);c.fill();
+  let y=by+pad;
+  if(head||pill){let x=box.x+pad+14;c.textBaseline='middle';const cy=y+hs*.55;
+    if(pill){c.font='800 '+Math.round(hs*.86)+'px '+FONT;const pw=c.measureText(pill).width+hs*.9;c.fillStyle=(typeof C!=='undefined'&&C.red)||'#E5391B';rrect(c,x,cy-hs*.62,pw,hs*1.24,hs*.62);c.fill();c.fillStyle='#fff';c.fillText(pill,x+hs*.45,cy+1);x+=pw+14;}
+    if(head){c.font='800 '+hs+'px '+FONT;c.fillStyle=paper?'#C2311A':'#FF8A73';let h2=head;const room=box.x+box.w-pad-x;while(c.measureText(h2).width>room&&h2.length>8)h2=h2.slice(0,-2);if(h2!==head)h2=h2.replace(/\s*\S*$/,'')+'…';c.fillText(h2,x,cy);}
+    y+=headH;}
+  c.textBaseline='alphabetic';c.font='700 '+F.size+'px '+FONT;const sp=c.measureText(' ').width;
+  const on1=paper?'#141416':'#FFFFFF',off1=paper?'rgba(20,20,22,.38)':'rgba(255,255,255,.42)';
+  const red=(typeof C!=='undefined'&&C.red)||'#E5391B',num=/[০-৯0-9]/;
+  let n=0;lines.forEach((L,li)=>{let x=box.x+pad+14;const yy=y+F.size*.98+li*F.size*lh;L.forEach(w=>{const ww=c.measureText(w).width;
+    if(n===litW-1&&f<.995){c.fillStyle=paper?'rgba(255,210,63,.9)':'rgba(229,57,27,.9)';rrect(c,x-6,yy-F.size*.86,ww+12,F.size*1.12,8);c.fill();}   // the word being read
+    c.fillStyle=n<litW?(num.test(w)&&!(n===litW-1&&f<.995&&!paper)?red:on1):off1;c.fillText(w,x,yy);x+=ww+sp;n++;});});
+  // progress line + page dots
+  const py=by+bh-7;c.fillStyle=paper?'rgba(20,20,22,.12)':'rgba(255,255,255,.14)';c.fillRect(box.x+14,py,box.w-28,4);
+  c.fillStyle=(typeof C!=='undefined'&&C.red)||'#E5391B';c.fillRect(box.x+14,py,(box.w-28)*clamp(t/dur),4);
+  if(F.pages.length>1){F.pages.forEach((_,j)=>{c.beginPath();c.arc(box.x+box.w-pad-j*18-6,by+pad+6,5,0,Math.PI*2);c.fillStyle=j===F.pages.length-1-pi?(paper?'#141416':'#fff'):(paper?'rgba(20,20,22,.25)':'rgba(255,255,255,.3)');c.fill();});}
+  c.globalAlpha=1;c.restore();}
+let depth=0;
+function wrap(){if(typeof renderAt!=='function'||renderAt.__tfRead)return;const _r=renderAt;
+  const w=function(T){if(depth||!on())return _r.apply(this,arguments);depth++;const s0=settings.subs;settings.subs=false;
+    try{_r.apply(this,arguments);}finally{settings.subs=s0;depth--;}
+    try{if(!(typeof inThumb==='function'&&inThumb(T)))draw(T);}catch(e){console.warn('read',e);}};
+  w.__tfRead=true;renderAt=w;}
+wrap();setTimeout(wrap,1500);setTimeout(wrap,4000);
+/* 3) re-time the scenes when the switch or the speed changes */
+function relayout(){try{save();}catch(e){}try{if(scenes.length&&!hasAudio){layout();if(typeof buildEvents==='function')buildEvents();if(typeof renderList==='function')renderList();}dirty=true;}catch(e){}}
+window.tfReadRelayout=relayout;
+/* 4) the switch */
+function ui(){if(D.getElementById('tfReadBox'))return;
+  const box=D.createElement('div');box.id='tfReadBox';
+  const mob=!!D.getElementById('s-home');
+  const inner=`<b style="font-size:15px">📖 ভয়েস ছাড়া ভিডিও — পড়ার ডিজাইন</b>
+   <small style="display:block;opacity:.75;margin:4px 0 10px;line-height:1.5">ভয়েস না থাকলে প্রতিটা খবর পুরো বাক্যে, বড় পরিষ্কার লেখায় দেখাবে। পড়ার গতিতে শব্দগুলো একটা একটা করে উজ্জ্বল হবে, আর প্রতিটা দৃশ্য পড়ে শেষ করার মতো সময় পাবে। শুধু মিউজিক বাজবে।</small>
+   <label style="display:flex;align-items:center;gap:10px;margin:6px 0"><input type="checkbox" id="tfReadOn" ${mob?'class="sw"':''}> চালু রাখুন</label>
+   <label style="display:flex;align-items:center;gap:10px;margin:6px 0">পড়ার গতি <select id="tfReadSpeed" ${mob?'class="inline"':''} style="margin-left:auto"><option value="slow">ধীরে</option><option value="normal">স্বাভাবিক</option><option value="fast">দ্রুত</option></select></label>`;
+  if(mob){const none=D.getElementById('vNone');if(!none)return;box.style.cssText='margin-top:12px;padding-top:12px;border-top:1px solid rgba(0,0,0,.08)';box.innerHTML=inner;none.appendChild(box);
+    const p=none.querySelector('p small');if(p)p.textContent='শুধু মিউজিক বাজবে — খবর পুরো বাক্যে পড়ার মতো করে পর্দায় দেখাবে।';}
+  else{const pv=D.getElementById('ttsProv');const sx=pv&&pv.closest('.sx');const tts=D.getElementById('tfTTS');
+    if(sx){const sec=D.createElement('section');sec.className='sx';sec.innerHTML='<div class="sxh"><h3>ভয়েস ছাড়া ভিডিও — পড়ার ডিজাইন</h3><p>ভয়েস না দিলে খবরটা পড়ে বোঝার মতো করে দেখাবে।</p></div>';
+      const b=D.createElement('div');b.className='sxb';box.innerHTML=inner.replace(/^\s*<b[^>]*>[^<]*<\/b>/,'');b.appendChild(box);sec.appendChild(b);let after=sx;const own=[...sx.parentElement.children].find(x=>x.classList&&x.classList.contains('sx')&&/নিজের কণ্ঠে/.test(x.textContent.slice(0,40)));if(own)after=own;after.after(sec);}
+    else if(tts&&tts.parentElement){box.className='card';box.innerHTML=inner;tts.after(box);}else return;}
+  const cb=D.getElementById('tfReadOn'),sp=D.getElementById('tfReadSpeed');
+  cb.checked=settings.readMode!==false;sp.value=settings.readSpeed||'normal';
+  cb.onchange=()=>{settings.readMode=cb.checked;relayout();};
+  sp.onchange=()=>{settings.readSpeed=sp.value;relayout();};}
+ui();setTimeout(ui,1500);setTimeout(ui,4000);
+})();
+</script>
 
 </body>
 </html>
