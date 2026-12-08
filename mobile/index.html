@@ -3835,7 +3835,7 @@ const ttsCache=new Map();let ttsJob=null;
 const ttsText=s=>String(s||'').replace(/https?:\/\/\S+/g,'').replace(/[*#_`>]/g,'').replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu,'').replace(/\s+/g,' ').trim();
 const ttsSpeak=s=>{const t=ttsText(s);return t&&window.tfSpeakText?window.tfSpeakText(t):t;};
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-function ttsSay(msg,ok){const s=$('#ttsStatus');if(!s)return;s.classList.remove('hidden');s.textContent=msg;s.classList.toggle('ok',!!ok);}
+function ttsSay(msg,ok){['#ttsStatus','#ttsStatus2'].forEach(id=>{const s=$(id);if(!s)return;s.classList.remove('hidden');s.textContent=msg;s.classList.toggle('ok',!!ok);});}   // #ttsStatus2 sits in Settings › voice, next to the buttons
 async function decodeAny(ab){const oc=new OfflineAudioContext(1,1,48000);return await oc.decodeAudioData(ab);}
 function pcm16ToBuffer(bytes,rate){const n=Math.floor(bytes.length/2);const dv=new DataView(bytes.buffer,bytes.byteOffset,n*2);const buf=new AudioBuffer({length:Math.max(1,n),sampleRate:rate,numberOfChannels:1});const d=buf.getChannelData(0);for(let i=0;i<n;i++)d[i]=dv.getInt16(i*2,true)/32768;return buf;}
 const b64bytes=b=>{const s=atob(b);const u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return u;};
@@ -4067,6 +4067,7 @@ ttc.innerHTML=`<p class="hint" style="margin:12px 4px 10px">স্ক্রি�
    <input id="ttsVVoiceId" placeholder="অথবা voice_id পেস্ট করুন (ঐচ্ছিক)" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
   <div class="row col"><label for="ttsVSpeed" class="rl">গতি <b id="ttsVSpeedV"></b></label><input type="range" id="ttsVSpeed" min="0.5" max="2" step="0.05"></div>
  </div>
+ <div class="row col"><div class="status hidden" id="ttsStatus2" role="status" aria-live="polite" style="margin:0"></div></div>
  <div class="row"><span class="lab"><b>বাক্যের মাঝে বিরতি</b></span><select id="ttsGap" class="inline"><option value="0.2">ছোট</option><option value="0.35">স্বাভাবিক</option><option value="0.55">লম্বা</option></select></div>
  <div class="row"><span class="lab"><b>নতুন খবরের আগে বিরতি</b></span><select id="ttsChGap" class="inline"><option value="0.4">ছোট</option><option value="0.6">স্বাভাবিক</option><option value="1">লম্বা</option></select></div>
 </div>
@@ -4637,7 +4638,7 @@ function localCaption(){
    script and the words on the video are never touched. */
 const CAP_MAX=2200,CAP_WORDS=["ধর্ষণ", "ধর্ষক", "ধর্ষিত", "গণধর্ষণ", "যৌন হয়রানি", "যৌন নির্যাতন", "যৌনতা", "শ্লীলতাহানি", "পর্নো", "হত্যা", "হত্যাকাণ্ড", "গণহত্যা", "খুন", "খুনি", "আত্মহত্যা", "আত্মঘাতী", "লাশ", "মরদেহ", "মৃতদেহ", "রক্তাক্ত", "জবাই", "গলাকাটা", "কুপিয়ে", "পিটিয়ে", "ছুরিকাঘাত", "নিহত", "নির্যাতন", "হামলা", "সংঘর্ষ", "সহিংসতা", "মামলা", "গ্রেপ্তার", "গ্রেফতার", "অপহরণ", "যুদ্ধ", "বোমা", "বিস্ফোরণ", "ক্ষেপণাস্ত্র", "মিসাইল", "গুলিবিদ্ধ", "গুলিতে", "গুলি চালিয়ে", "গুলি করে", "গোলাগুলি", "অস্ত্র", "সন্ত্রাস", "জঙ্গি", "হুতি", "হামাস", "হিজবুল্লাহ", "তালেবান", "আইএস", "আল-কায়েদা", "মাদক", "ইয়াবা", "হেরোইন", "rape", "raped", "rapist", "sexual assault", "sexual abuse", "harassment", "murder", "murdered", "killed", "killing", "kill", "suicide", "dead body", "corpse", "bloody", "stabbed", "shooting", "shot dead", "gunfire", "bomb", "bombing", "blast", "explosion", "missile", "airstrike", "war", "genocide", "massacre", "terror", "terrorist", "terrorism", "militant", "houthi", "houthis", "hamas", "hezbollah", "taliban", "isis", "al-qaeda", "drugs", "abduction", "kidnap", "kidnapped", "torture", "arrested", "attack", "attacked", "violence", "মারামারি", "কাটাকাটি", "মারধর", "মারপিট", "হাতাহাতি", "ধাওয়া-পাল্টা ধাওয়া", "ধাওয়া পাল্টা ধাওয়া", "লাঠিসোঁটা", "ইটপাটকেল", "রক্ত", "রক্তপাত", "রক্তারক্তি", "জখম", "কোপ", "চাপাতি", "রামদা", "ছুরি", "ছুরিকাহত", "বন্দুক", "পিস্তল", "রিভলভার", "শটগান", "আগ্নেয়াস্ত্র", "গুলিবর্ষণ", "গুলি ছুড়ে", "গুলি ছোড়া", "হাতবোমা", "ককটেল", "পেট্রলবোমা", "অগ্নিসংযোগ", "দগ্ধ", "অগ্নিদগ্ধ", "ঝলসে", "পুড়িয়ে", "মৃত্যু", "প্রাণহানি", "শ্বাসরোধ", "গলা টিপে", "ঝুলন্ত", "বিষপান", "নিপীড়ন", "উত্ত্যক্ত", "ইভটিজিং", "যৌন", "পাচার", "মানবপাচার", "চোরাচালান", "অস্ত্রধারী", "সন্ত্রাসী", "ডাকাতি", "ডাকাত", "ছিনতাই", "চাঁদাবাজি", "লুটপাট", "ভাঙচুর", "তাণ্ডব", "দাঙ্গা", "গণপিটুনি", "পিটুনি", "নৃশংস", "বর্বর", "বীভৎস", "ক্ষতবিক্ষত", "খণ্ডিত", "টুকরো টুকরো", "কঙ্কাল", "শিরশ্ছেদ", "ফাঁসি", "মৃত্যুদণ্ড", "ক্রসফায়ার", "বন্দুকযুদ্ধ", "এনকাউন্টার", "গুম", "জিম্মি", "পণবন্দি", "মুক্তিপণ", "আত্মাহুতি", "গাঁজা", "ফেনসিডিল", "কোকেন", "জুয়া", "ক্যাসিনো", "অশ্লীল", "নগ্ন", "পতিতা", "সংঘাত", "রণক্ষেত্র", "বিমান হামলা", "ড্রোন হামলা", "গণকবর", "blood", "bloodshed", "stab", "stabbing", "gun", "guns", "pistol", "rifle", "firing", "gunman", "wounded", "assault", "assaulted", "beaten", "lynch", "lynching", "mob", "riot", "riots", "arson", "burned alive", "behead", "beheaded", "hanged", "execution", "hostage", "ransom", "trafficking", "smuggling", "cocaine", "heroin", "meth", "gambling", "porn", "nude", "naked", "gore", "brutal", "dead", "death", "deaths", "casualties", "গুলির", "বার গুলি", "ধারালো অস্ত্র"];
 const capRe=(()=>{const esc=w=>w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),srt=a=>a.slice().sort((x,y)=>y.length-x.length).map(esc).join('|');
-  const bn=CAP_WORDS.filter(w=>/[ঀ-৿]/.test(w)),en=CAP_WORDS.filter(w=>!/[ঀ-৿]/.test(w));
+  const W=CAP_WORDS.map(w=>w.normalize('NFC')),bn=W.filter(w=>/[ঀ-৿]/.test(w)),en=W.filter(w=>!/[ঀ-৿]/.test(w));
   return{bn:new RegExp('(?<![\\u0980-\\u09FF])(?:'+srt(bn)+')','g'),en:new RegExp('\\b(?:'+srt(en)+')\\b','gi')};})();
 function capStarWord(w){if(/[ঀ-৿]/.test(w)){let i=1;while(i<w.length){const c=w[i];if(c==='্'){i+=2;continue;}if(/[ঁ-ঃ়া-ৌৗ‌‍]/.test(c)){i++;continue;}break;}if(i>=w.length)i=1;return w.slice(0,i)+'*'+w.slice(i);}return w.length<3?w:w[0]+'*'+w.slice(2);}
 function capMask(s){return String(s||'').normalize('NFC').replace(capRe.bn,(m,o,str)=>m==='আইএস'&&/[ঀ-৿]/.test(str[o+m.length]||'')?m:capStarWord(m)).replace(capRe.en,capStarWord);}
@@ -4650,7 +4651,7 @@ function capLimit(v){let s=String(v==null?'':v).trim();const max=CAP_MAX;if(s.le
   for(const n of [300,200,140]){if(len()<=max)break;L=L.map((l,i)=>i>1&&!isTag(l)?cut(l,n):l);}
   s=L.join('\n').replace(/\n{3,}/g,'\n\n').trim();return s.length<=max?s:cut(s,max-1);}
 function capSafe(s){return capLimit(capMask(s));}
-window.TFCapSafe=capSafe;window.TFCapKey=()=>key();
+window.TFCapSafe=capSafe;window.TFCapMask=capMask;window.TFCapKey=()=>key();
 function caption(){const c=settings.cap;if(c&&c.text&&c.key===key())return capSafe(c.text);return capSafe(localCaption());}
 // AI writes the caption together with the script
 {const _bp=buildScriptPrompt;buildScriptPrompt=function(raw){let p=_bp(raw);
@@ -7686,10 +7687,13 @@ function ytAuto(){
   const seen=new Set(),T=[];let len=0;
   for(let t of tags){t=cl(t).replace(/[<>,"]/g,'').replace(/…$/,'');if(!t||t.length<2||seen.has(t.toLowerCase()))continue;if(len+t.length+2>480)break;seen.add(t.toLowerCase());T.push(t);len+=t.length+2;}
   return{title,desc:d.join('\n').slice(0,4900),tags:T.join(', ')};}
-function yt(){const e=settings.ytEdit;const a=ytAuto();if(e&&e.key===KEY())return{title:e.title!=null?e.title:a.title,desc:e.desc!=null?e.desc:a.desc,tags:e.tags!=null?e.tags:a.tags};return a;}
+function ytRaw(){const e=settings.ytEdit;const a=ytAuto();if(e&&e.key===KEY())return{title:e.title!=null?e.title:a.title,desc:e.desc!=null?e.desc:a.desc,tags:e.tags!=null?e.tags:a.tags};return a;}
+/* sensitive words (হত্যা, ধর্ষণ, লাশ …) get a star in what is pasted into YouTube — the same guard as the Facebook caption — so the video is not limited for ads */
+const ytMask=t=>{try{return window.TFCapMask?window.TFCapMask(t):String(t||'');}catch(e){return String(t||'');}};
+function yt(){const y=ytRaw();return{title:ytMask(y.title).slice(0,100),desc:ytMask(y.desc).slice(0,5000),tags:ytMask(y.tags)};}
 function ytSet(k,v){const e=(settings.ytEdit&&settings.ytEdit.key===KEY())?settings.ytEdit:{key:KEY()};e[k]=v;settings.ytEdit=e;try{save();}catch(er){}}
 // the file name and the details inside the MP4 use the same title / tags
-window.tfYT=()=>{try{const y=yt();return{title:y.title.replace(/\s*#shorts\s*$/,'').replace(new RegExp('\\s*\\|\\s*'+brand().replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'\\s*$'),''),desc:y.desc,tags:y.tags};}catch(e){return{};}};
+window.tfYT=()=>{try{const y=ytRaw();return{title:y.title.replace(/\s*#shorts\s*$/,'').replace(new RegExp('\\s*\\|\\s*'+brand().replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'\\s*$'),''),desc:y.desc,tags:y.tags};}catch(e){return{};}};
 /* ---------- Facebook ---------- */
 const fb=()=>{try{return window.TFCaption();}catch(e){return '';}};
 function fbSet(v){settings.cap={text:v,key:KEY()};try{save();}catch(e){}}
