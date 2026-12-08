@@ -504,9 +504,9 @@ body.tf2 .srow .gear{background:#F4F1EC;border-radius:8px;height:34px;width:36px
   <h4>আমার পত্রিকা</h4><div class="papers" id="ppMy"></div>
   <div style="display:flex;gap:8px;margin-top:10px"><input id="ppName" type="text" placeholder="পত্রিকার নাম" style="flex:1"><input id="ppUrl" type="text" placeholder="লিংক" style="flex:1"><button class="ghost small" id="ppAdd">＋ যোগ করুন</button></div>
  </div>
- <div class="basket hidden" id="nwBasket"><b id="nwBasketN"></b><button class="g" id="nwBShow">দেখুন</button><button class="g" id="nwBClear">খালি</button><button class="p" id="nwBUse">ভিডিও বানান</button></div>
+ <div class="basket hidden" id="nwBasket"><b id="nwBasketN"></b><button class="g" id="nwBShow">দেখুন</button><button class="g" id="nwBClear">খালি</button><button class="p" id="nwBUse">ভিডিও বানান</button><button class="p nv" id="nwBUseNV" title="ভয়েস ছাড়া, পড়ার মতো লেখা দিয়ে ভিডিও">🔇 ভয়েস ছাড়া ভিডিও বানান</button></div>
  <div class="sheet hidden" id="nwSheet"><div class="sb"><div id="nwsImg"></div><div id="nwsTitle"></div><div id="nwsMeta"></div><div id="nwsDesc"></div>
-  <div class="acts"><button class="red" id="nwsUse">🎬 এই খবর দিয়ে ভিডিও বানান</button><button class="ghost" id="nwsBasket"></button><button class="ghost" id="nwsOpen">↗ পত্রিকায় পুরোটা পড়ুন</button><button class="ghost" id="nwsClose">বন্ধ করুন</button></div></div></div>
+  <div class="acts"><button class="red" id="nwsUse">🎬 এই খবর দিয়ে ভিডিও বানান</button><button class="ghost" id="nwsUseNV">🔇 ভয়েস ছাড়া ভিডিও বানান</button><button class="ghost" id="nwsBasket"></button><button class="ghost" id="nwsOpen">↗ পত্রিকায় পুরোটা পড়ুন</button><button class="ghost" id="nwsClose">বন্ধ করুন</button></div></div></div>
  <div class="sheet hidden" id="nwBSheet"><div class="sb"><h4 style="margin-top:0">বুলেটিনের ঝুড়ি</h4><div id="nwBList"></div><button class="ghost" id="nwBDone" style="margin-top:12px">ঠিক আছে</button></div></div>
 </div></div>
 <div class="nwovl hidden" id="nwBusy"><div class="spn"></div><div id="nwBusyTxt">খবর আনা হচ্ছে…</div></div>
@@ -538,7 +538,7 @@ body.tf2 .srow .gear{background:#F4F1EC;border-radius:8px;height:34px;width:36px
 .pl{width:38px;height:38px;border-radius:12px;color:#fff;display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:700}.pn{font-size:13px}
 .pdel{position:absolute;top:3px;right:3px;width:24px;height:24px;border:0;border-radius:12px;background:#F1EDE6;cursor:pointer}
 #nwModal .basket{display:flex;align-items:center;gap:8px;padding:10px 12px 10px 16px;background:#17171A;color:#fff}
-#nwModal .basket b{flex:1}#nwModal .basket button{border:0;border-radius:16px;padding:7px 14px;font:inherit;font-size:14px;cursor:pointer}#nwModal .basket .g{background:transparent;color:#fff;border:1px solid rgba(255,255,255,.3)}#nwModal .basket .p{background:#E5391B;color:#fff}
+#nwModal .basket b{flex:1}#nwModal .basket button{border:0;border-radius:16px;padding:7px 14px;font:inherit;font-size:14px;cursor:pointer}#nwModal .basket .g{background:transparent;color:#fff;border:1px solid rgba(255,255,255,.3)}#nwModal .basket .p{background:#E5391B;color:#fff}#nwModal .basket{flex-wrap:wrap}#nwModal .basket .p.nv{background:#fff;color:#17171A;font-weight:700}
 #nwModal .sheet{position:absolute;inset:0;background:rgba(17,18,22,.45);display:flex;align-items:flex-end}
 #nwModal .sheet.hidden{display:none}
 #nwModal .sb{background:#FAF8F4;width:100%;max-height:88%;overflow-y:auto;border-radius:18px 18px 0 0;padding:18px 20px}
@@ -8256,6 +8256,18 @@ function lay(c,s,maxW,size,weight){c.textAlign='left';c.font=weight+' '+size+'px
   ws.forEach(x=>{const xw=c.measureText(x).width;if(cur.length&&w+sp+xw>maxW){out.push(cur);cur=[];w=0;}cur.push(x);w+=(cur.length>1?sp:0)+xw;});if(cur.length)out.push(cur);return out;}
 function fit(c,s,maxW,maxH,big,small,weight,lh){let size=big;for(;size>=small;size-=2){const L=lay(c,s,maxW,size,weight);if(L.length*size*lh<=maxH)return{size,pages:[L]};}
   size=small;const L=lay(c,s,maxW,size,weight);const per=Math.max(1,Math.floor(maxH/(size*lh)));const pages=[];for(let i=0;i<L.length;i+=per)pages.push(L.slice(i,i+per));return{size,pages};}
+const CARD_CACHE=new Map();
+function sentences(s){const out=[];String(s).replace(/[^।!?.]+[।!?.]*["'”’)]*\s*/g,m=>{m=m.trim();if(m)out.push(m);return'';});return out.length?out:[String(s)];}
+function cards(c,s,maxW,maxH,big,small,lh,key){const k=key+'|'+maxW+'|'+maxH+'|'+s;const hit=CARD_CACHE.get(k);if(hit)return hit;
+  const S=sentences(s);let size=big,L=null;
+  for(;size>=small;size-=2){L=S.map(x=>lay(c,x,maxW,size,700));if(L.every(l=>l.length*size*lh<=maxH))break;}
+  if(size<small){size=small;L=S.map(x=>lay(c,x,maxW,size,700));}
+  const per=Math.max(1,Math.floor(maxH/(size*lh)));const pages=[];let cur=[];
+  L.forEach(sl=>{if(sl.length>per){if(cur.length){pages.push(cur);cur=[];}for(let i=0;i<sl.length;i+=per)pages.push(sl.slice(i,i+per));return;}
+    if(cur.length+sl.length>per||(cur.length&&cur.length+sl.length>Math.max(2,Math.ceil(per*.75)))){pages.push(cur);cur=[];}
+    cur=cur.concat(sl);});
+  if(cur.length)pages.push(cur);
+  const r={size,pages:pages.length?pages:[[[]]]};if(CARD_CACHE.size>200)CARD_CACHE.clear();CARD_CACHE.set(k,r);return r;}
 function rrect(c,x,y,w,h,r){c.beginPath();if(c.roundRect)c.roundRect(x,y,w,h,r);else c.rect(x,y,w,h);}
 function draw(T){
   const tt=Math.min(T,Math.max(0,total-.001));const i=sceneAt(tt);const sc=scenes[i];if(!body(sc))return;
@@ -8272,29 +8284,34 @@ function draw(T){
   const pill=chs.length>1&&ci?('খবর '+toBn(ci)+'/'+toBn(chs.length)):'',head=wide?String(sc.chapterTitle||'').trim():'';
   const hs=paper?(MH>1500?38:30):(wide?30:26);const headH=(head||pill)?hs+22:0;
   const big=paper?(MH>1500?70:54):(wide?56:44),small=paper?(MH>1500?46:36):(wide?38:30);
-  const F=fit(c,s,box.w-pad*2-14,box.h-pad*2-headH-10,big,small,700,lh);
-  // which page, and how far the reader is (words light up at reading pace, a little ahead of time)
-  const f=clamp((t-.35)/(dur*.86));
-  const lens=F.pages.map(p=>p.reduce((a,l)=>a+l.length,0));const totalW=lens.reduce((a,b)=>a+b,0)||1;
-  let k=f*totalW,pi=0;while(pi<F.pages.length-1&&k>=lens[pi]){k-=lens[pi];pi++;}
-  const lines=F.pages[pi],litW=Math.ceil(k+.001);
+  /* reading style v2: the story is shown one sentence-card at a time, every word fully readable at once
+     (no word-by-word highlight). Lines rise in gently, cards change with a soft fade. */
+  const maxW=box.w-pad*2-14,maxH=box.h-pad*2-headH-10;
+  const F=cards(c,s,maxW,maxH,big,small,lh,MW+'x'+MH+(paper?'p':'d'));
+  const lens=F.pages.map(p=>Math.max(1,p.reduce((a,l)=>a+l.length,0)));const totalW=lens.reduce((a,b)=>a+b,0)||1;
+  const t0=.25,span=Math.max(.4,dur-.45);const f=clamp((t-t0)/span);
+  let acc=0,pi=0;for(;pi<F.pages.length-1;pi++){if(f*totalW<acc+lens[pi])break;acc+=lens[pi];}
+  const pS=t0+span*acc/totalW,pE=t0+span*(acc+lens[pi])/totalW,tp=Math.max(0,t-pS);
+  const lines=F.pages[pi];
   const usedH=lines.length*F.size*lh+headH;const bh=Math.min(box.h,usedH+pad*2+10);const ease=1-Math.pow(1-clamp(t/.45),3);const by=box.y+(paper?(box.h-bh)/2:box.h-bh)+(1-ease)*36;
   // panel
   const appear=clamp(t/.35);c.globalAlpha=appear;
-  if(paper){c.fillStyle='rgba(255,255,255,.78)';rrect(c,box.x,by,box.w,bh,18);c.fill();}
-  else{c.save();c.shadowColor='rgba(0,0,0,.45)';c.shadowBlur=24;c.fillStyle='rgba(9,11,18,.95)';rrect(c,box.x,by,box.w,bh,20);c.fill();c.restore();}
-  c.fillStyle=(typeof C!=='undefined'&&C.red)||'#E5391B';rrect(c,box.x,by,10,bh,5);c.fill();
+  if(paper){c.save();c.shadowColor='rgba(0,0,0,.18)';c.shadowBlur=18;c.fillStyle='rgba(255,255,255,.94)';rrect(c,box.x,by,box.w,bh,18);c.fill();c.restore();}
+  else{c.save();c.shadowColor='rgba(0,0,0,.45)';c.shadowBlur=24;c.fillStyle='rgba(9,11,18,.88)';rrect(c,box.x,by,box.w,bh,20);c.fill();c.restore();}
+  const red=(typeof C!=='undefined'&&C.red)||'#E5391B';
+  c.fillStyle=red;rrect(c,box.x,by,10,bh,5);c.fill();
   let y=by+pad;
   if(head||pill){let x=box.x+pad+14;c.textBaseline='middle';const cy=y+hs*.55;
-    if(pill){c.font='800 '+Math.round(hs*.86)+'px '+FONT;const pw=c.measureText(pill).width+hs*.9;c.fillStyle=(typeof C!=='undefined'&&C.red)||'#E5391B';rrect(c,x,cy-hs*.62,pw,hs*1.24,hs*.62);c.fill();c.fillStyle='#fff';c.fillText(pill,x+hs*.45,cy+1);x+=pw+14;}
+    if(pill){c.font='800 '+Math.round(hs*.86)+'px '+FONT;const pw=c.measureText(pill).width+hs*.9;c.fillStyle=red;rrect(c,x,cy-hs*.62,pw,hs*1.24,hs*.62);c.fill();c.fillStyle='#fff';c.fillText(pill,x+hs*.45,cy+1);x+=pw+14;}
     if(head){c.font='800 '+hs+'px '+FONT;c.fillStyle=paper?'#C2311A':'#FF8A73';let h2=head;const room=box.x+box.w-pad-x;while(c.measureText(h2).width>room&&h2.length>8)h2=h2.slice(0,-2);if(h2!==head)h2=h2.replace(/\s*\S*$/,'')+'…';c.fillText(h2,x,cy);}
     y+=headH;}
   c.textBaseline='alphabetic';c.font='700 '+F.size+'px '+FONT;const sp=c.measureText(' ').width;
-  const on1=paper?'#141416':'#FFFFFF',off1=paper?'rgba(20,20,22,.38)':'rgba(255,255,255,.42)';
-  const red=(typeof C!=='undefined'&&C.red)||'#E5391B',num=/[০-৯0-9]/;
-  let n=0;lines.forEach((L,li)=>{let x=box.x+pad+14;const yy=y+F.size*.98+li*F.size*lh;L.forEach(w=>{const ww=c.measureText(w).width;
-    if(n===litW-1&&f<.995){c.fillStyle=paper?'rgba(255,210,63,.9)':'rgba(229,57,27,.9)';rrect(c,x-6,yy-F.size*.86,ww+12,F.size*1.12,8);c.fill();}   // the word being read
-    c.fillStyle=n<litW?(num.test(w)&&!(n===litW-1&&f<.995&&!paper)?red:on1):off1;c.fillText(w,x,yy);x+=ww+sp;n++;});});
+  const ink=paper?'#141416':'#FFFFFF',numC=paper?'#C2311A':'#FF8A73',num=/[০-৯0-9]/;
+  const out=(pi<F.pages.length-1)?clamp((pE-t)/.22):1;   // fade the card out just before the next one
+  lines.forEach((L,li)=>{const a=clamp((tp-li*.08)/.32),e=1-Math.pow(1-a,3);if(a<=0)return;
+    c.globalAlpha=appear*e*out;let x=box.x+pad+14;const yy=y+F.size*.98+li*F.size*lh+(1-e)*F.size*.35;
+    L.forEach(w=>{const ww=c.measureText(w).width;c.fillStyle=num.test(w)?numC:ink;c.fillText(w,x,yy);x+=ww+sp;});});
+  c.globalAlpha=appear;
   // progress line + page dots
   const py=by+bh-7;c.fillStyle=paper?'rgba(20,20,22,.12)':'rgba(255,255,255,.14)';c.fillRect(box.x+14,py,box.w-28,4);
   c.fillStyle=(typeof C!=='undefined'&&C.red)||'#E5391B';c.fillRect(box.x+14,py,(box.w-28)*clamp(t/dur),4);
@@ -8315,7 +8332,7 @@ function ui(){if(D.getElementById('tfReadBox'))return;
   const box=D.createElement('div');box.id='tfReadBox';
   const mob=!!D.getElementById('s-home');
   const inner=`<b style="font-size:15px">📖 ভয়েস ছাড়া ভিডিও — পড়ার ডিজাইন</b>
-   <small style="display:block;opacity:.75;margin:4px 0 10px;line-height:1.5">ভয়েস না থাকলে প্রতিটা খবর পুরো বাক্যে, বড় পরিষ্কার লেখায় দেখাবে। পড়ার গতিতে শব্দগুলো একটা একটা করে উজ্জ্বল হবে, আর প্রতিটা দৃশ্য পড়ে শেষ করার মতো সময় পাবে। শুধু মিউজিক বাজবে।</small>
+   <small style="display:block;opacity:.75;margin:4px 0 10px;line-height:1.5">ভয়েস না থাকলে প্রতিটা খবর পুরো বাক্যে, বড় পরিষ্কার লেখায় দেখাবে। এক এক বাক্য করে পুরো লেখা একসাথে পরিষ্কার দেখাবে — কোনো হাইলাইট লাফাবে না, আর প্রতিটা দৃশ্য পড়ে শেষ করার মতো সময় পাবে। শুধু মিউজিক বাজবে।</small>
    <label style="display:flex;align-items:center;gap:10px;margin:6px 0"><input type="checkbox" id="tfReadOn" ${mob?'class="sw"':''}> চালু রাখুন</label>
    <label style="display:flex;align-items:center;gap:10px;margin:6px 0">পড়ার গতি <select id="tfReadSpeed" ${mob?'class="inline"':''} style="margin-left:auto"><option value="slow">ধীরে</option><option value="normal">স্বাভাবিক</option><option value="fast">দ্রুত</option></select></label>`;
   if(mob){const none=D.getElementById('vNone');if(!none)return;box.style.cssText='margin-top:12px;padding-top:12px;border-top:1px solid rgba(0,0,0,.08)';box.innerHTML=inner;none.appendChild(box);
@@ -8329,6 +8346,31 @@ function ui(){if(D.getElementById('tfReadBox'))return;
   cb.onchange=()=>{settings.readMode=cb.checked;relayout();};
   sp.onchange=()=>{settings.readSpeed=sp.value;relayout();};}
 ui();setTimeout(ui,1500);setTimeout(ui,4000);
+})();
+</script>
+
+<script id="tfNoVoice">/* "ভয়েস ছাড়া ভিডিও বানান": same news import, but the video is made without a voice,
+   in the reading style (tfReadMode). The voice step is skipped while this mode is on. */
+(function(){
+if(typeof LIVE!=='undefined'&&LIVE)return;
+const D=document,$q=x=>D.querySelector(x);
+const say=(m)=>{try{if(typeof toast==='function')toast(m,'info');}catch(e){}};
+function setNV(v){settings.noVoice=!!v;if(v)settings.readMode=true;try{save();}catch(e){}
+  try{if(window.tfReadRelayout)window.tfReadRelayout();}catch(e){}}
+function clearVoiceQuiet(){try{if(typeof hasAudio!=='undefined'&&hasAudio){const b=$q('#clearVoice');if(b){const cf=window.confirm;window.confirm=()=>true;try{b.disabled=false;b.click();}finally{window.confirm=cf;}}}}catch(e){}}
+function go(src){setNV(true);clearVoiceQuiet();const b=$q(src);if(b)b.click();
+  setTimeout(()=>say('🔇 ভয়েস ছাড়া ভিডিও — খবর পড়ার মতো করে পর্দায় দেখাবে। ভয়েস ধাপ লাগবে না।'),600);}
+function hook(){const a=$q('#nwBUseNV'),b=$q('#nwsUseNV'),u=$q('#nwBUse'),v=$q('#nwsUse');
+  if(a&&!a.dataset.nv){a.dataset.nv=1;a.onclick=()=>go('#nwBUse');}
+  if(b&&!b.dataset.nv){b.dataset.nv=1;b.onclick=()=>go('#nwsUse');}
+  // the normal buttons switch the mode off again (only when the user clicks them, not when we forward the click)
+  [u,v].forEach(x=>{if(x&&!x.dataset.nv){x.dataset.nv=1;x.addEventListener('click',e=>{if(e.isTrusted)setNV(false);},true);}});}
+hook();setTimeout(hook,1500);setTimeout(hook,4000);
+// skip the voice step while the mode is on
+D.addEventListener('click',e=>{if(!settings.noVoice)return;const t=e.target.closest('[data-go="voice"]');if(!t||t.id==='skipVoice'||t.id==='skipVoice2')return;
+  const sk=$q('#skipVoice');if(sk){e.preventDefault();e.stopPropagation();sk.click();}},true);
+// a voice added later turns the mode off
+setInterval(()=>{try{if(settings.noVoice&&typeof hasAudio!=='undefined'&&hasAudio)setNV(false);}catch(e){}},1500);
 })();
 </script>
 
