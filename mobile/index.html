@@ -4070,11 +4070,12 @@ ttc.innerHTML=`<p class="hint" style="margin:12px 4px 10px">স্ক্রি�
   <div class="row col"><label for="ttsCSpeed" class="rl">গতি <b id="ttsCSpeedV"></b></label><input type="range" id="ttsCSpeed" min="0.6" max="1.5" step="0.05"></div>
  </div>
  <div id="ttsV" class="hidden">
-  <div class="row col"><label for="ttsVKey" class="rl">VoiceCraft API কী <small class="keyst" id="vKeySt"></small></label>
-   <div class="vckey" style="display:flex;gap:8px;align-items:center"><input type="password" id="ttsVKey" style="flex:1;min-width:0" autocomplete="off" autocapitalize="off" spellcheck="false"><button type="button" class="btn sec sm" id="ttsVEye" style="flex:none;width:auto;white-space:nowrap">👁 দেখান</button></div>
-   <small class="sub">voicecraft.com.bd-তে লগইন করে API কী কপি করুন। কী এই ফোনে এনক্রিপ্ট করে রাখা হয় — আপনি না মুছলে থেকে যাবে।</small></div>
-  <div class="row col"><div class="two"><button type="button" class="btn sm" id="ttsVSave">💾 কী সেভ করুন</button><button type="button" class="btn sec sm" id="ttsVDel">🗑 কী মুছুন</button></div>
-   <button type="button" class="btn sec sm" id="ttsVTest" style="margin-top:8px">🔌 সংযোগ পরীক্ষা</button></div>
+  <div class="row col" id="vcKeyHave" style="flex-direction:row;flex-wrap:wrap;align-items:center;gap:8px"><span style="flex:1;min-width:0"><b>✔ VoiceCraft কী সেভ করা আছে</b><br><code id="vcKeyTail" style="opacity:.7"></code></span><button type="button" class="btn sec sm" id="ttsVChange" style="width:auto">বদলান</button><button type="button" class="btn sec sm" id="ttsVDel" style="width:auto">🗑 মুছুন</button></div>
+  <div id="vcKeyNew"><div class="row col"><label for="ttsVKey" class="rl">VoiceCraft API কী <small class="keyst" id="vKeySt"></small></label>
+   <div class="vckey" style="display:flex;gap:8px;align-items:center"><input type="password" id="ttsVKey" placeholder="sk_vc_…" style="flex:1;min-width:0" autocomplete="new-password" autocapitalize="off" spellcheck="false"><button type="button" class="btn sec sm" id="ttsVEye" style="flex:none;width:auto;white-space:nowrap">👁 দেখান</button></div>
+   <small class="sub">voicecraft.com.bd › API Keys থেকে কী (sk_vc_…) কপি করুন। সেভ করার পর কী আর পুরো দেখানো হয় না — ফোনে এনক্রিপ্ট করে থাকে।</small></div>
+  <div class="row col"><div class="two"><button type="button" class="btn sm" id="ttsVSave">💾 কী সেভ করুন</button><button type="button" class="btn sec sm hidden" id="ttsVCancel">বাতিল</button></div></div></div>
+  <div class="row col"><button type="button" class="btn sec sm" id="ttsVTest">🔌 সংযোগ পরীক্ষা</button></div>
   <div class="row col"><button type="button" class="btn sec sm" id="ttsVList">🔄 ভয়েস তালিকা আনুন</button>
    <input id="ttsVSearch" class="hidden" placeholder="🔍 ভয়েস খুঁজুন (নাম, ভাষা…)" autocomplete="off" style="margin-top:8px">
    <label for="ttsVVoice" class="rl" style="margin-top:8px">ভয়েস <small id="ttsVCount"></small></label><select id="ttsVVoice"></select>
@@ -4098,7 +4099,7 @@ function ttsUI(){const busy=!!ttsJob;$('#ttsProv').querySelectorAll('button').fo
   $('#ttsG').classList.toggle('hidden',TTS.prov!=='gemini');$('#ttsC').classList.toggle('hidden',TTS.prov!=='cartesia');$('#ttsV').classList.toggle('hidden',TTS.prov!=='voicecraft');
   const gk=KS.get('tfx_gkey'),ck=KS.get('tfx_cartkey');$('#gKeySt').textContent=gk?'✔ দেওয়া আছে':'নেই';$('#cKeySt').textContent=ck?'✔ দেওয়া আছে':'নেই';
   $('#gKeySt').classList.toggle('ok',!!gk);$('#cKeySt').classList.toggle('ok',!!ck);
-  const vk=voiceCraftService.hasKey();$('#vKeySt').textContent=vk?'✔ সেভ করা আছে':'নেই';$('#vKeySt').classList.toggle('ok',vk);$('#ttsVTest').disabled=busy;$('#ttsVSpeedV').textContent=toBn((+TTS.vSpeed||1).toFixed(2))+'x';
+  const vk=voiceCraftService.hasKey();if($('#vKeySt')){$('#vKeySt').textContent=vk?'✔ সেভ করা আছে':'নেই';$('#vKeySt').classList.toggle('ok',vk);}$('#ttsVTest').disabled=busy;$('#ttsVSpeedV').textContent=toBn((+TTS.vSpeed||1).toFixed(2))+'x';
   $('#ttsGo').disabled=busy;$('#ttsSample').disabled=busy;$('#ttsStop').classList.toggle('hidden',!busy);$('#ttsCSpeedV').textContent=toBn((+TTS.cSpeed).toFixed(2))+'x';}
 $('#ttsProv').querySelectorAll('button').forEach(b=>b.onclick=()=>{TTS.prov=b.dataset.p;save();ttsUI();});
 // keys: shown as dots, never echoed back into the box
@@ -4114,7 +4115,7 @@ bindT('ttsGVoice','gVoice');bindT('ttsGStyle','gStyle');bindT('ttsGModel','gMode
 if(TTS.cVoice){const o=D.createElement('option');o.value=TTS.cVoice;o.textContent=TTS.cVoiceName||TTS.cVoice;$('#ttsCVoice').prepend(o);$('#ttsCVoice').value=TTS.cVoice;}
 $('#ttsCVoice').onchange=e=>{TTS.cVoice=e.target.value;TTS.cVoiceName=(e.target.selectedOptions[0]||{}).textContent||'';$('#ttsCVoiceId').value='';save();};
 $('#ttsCVoiceId').addEventListener('change',e=>{const v=e.target.value.trim();if(!v)return;if(!/^[\w-]{8,80}$/.test(v)){alert('ভয়েস ID ঠিক মনে হচ্ছে না।');return;}TTS.cVoice=v;TTS.cVoiceName=v;const s=$('#ttsCVoice');if(![...s.options].some(o=>o.value===v)){const o=D.createElement('option');o.value=v;o.textContent=v;s.prepend(o);}s.value=v;save();});
-/* ---- VoiceCraft settings (key with show/hide + save, connection test, searchable voice list, speed) ---- */
+/* ---- VoiceCraft settings: key (saved key is never shown again, only its last letters), connection test, voice list + search, speed ---- */
 let vcList=(()=>{try{return JSON.parse(localStorage.getItem('tfx_vcvoices')||'[]')||[];}catch(e){return[];}})();
 const vcIsBn=v=>!!v.bn||/^bn|bangla|bengali|বাংলা/i.test(v.lang||'');
 function vcPaintVoices(){const sel=$('#ttsVVoice'),q=($('#ttsVSearch').value||'').trim().toLowerCase();
@@ -4126,32 +4127,34 @@ function vcPaintVoices(){const sel=$('#ttsVVoice'),q=($('#ttsVSearch').value||''
   const lib=m.filter(v=>v.group!=='mine'&&!v.mine&&v.group!=='saved');grp('বাংলা ভয়েস',lib.filter(vcIsBn));grp('অন্যান্য ভয়েস',lib.filter(v=>!vcIsBn(v)));
   if(TTS.vVoice&&![...sel.options].some(o=>o.value===TTS.vVoice)){const o=D.createElement('option');o.value=TTS.vVoice;o.textContent='✔ '+(TTS.vVoiceName||TTS.vVoice);sel.options[0].after(o);}
   sel.value=TTS.vVoice||'';
-  $('#ttsVSearch').classList.toggle('hidden',!vcList.length);
+  const sw=$('#ttsVSearchL')||$('#ttsVSearch');sw.classList.toggle('hidden',!vcList.length);
   $('#ttsVCount').textContent=vcList.length?(q?toBn(m.length)+'টা মিলেছে, মোট '+toBn(vcList.length)+'টা':'মোট '+toBn(vcList.length)+'টা ভয়েস'):'';}
 async function vcVoices(){ttsSay('VoiceCraft থেকে ভয়েস তালিকা আনা হচ্ছে…');
   try{vcList=await voiceCraftService.voices();try{localStorage.setItem('tfx_vcvoices',JSON.stringify(vcList.slice(0,1500)));}catch(e){}
     vcPaintVoices();ttsSay('✔ '+toBn(vcList.length)+'টা ভয়েস পাওয়া গেছে। খুঁজে একটা বেছে নিন — সেটাই সেভ থাকবে।',true);}
   catch(e){ttsSay('✖ '+ttsErr(e));}}
-function vcKeyBox(){const e=$('#ttsVKey');const has=voiceCraftService.hasKey();
-  if(e.dataset.shown!=='1')e.placeholder=has?'•••••••• (সেভ করা আছে — বদলাতে নতুন কী দিন)':'VoiceCraft API কী পেস্ট করুন';}
-function vcSaveTyped(){const e=$('#ttsVKey');const v=e.value.trim();if(!v||e.dataset.shown==='1')return 'none';
-  if(/\s/.test(v)||v.length<10){alert('কীটা ঠিক মনে হচ্ছে না। VoiceCraft থেকে পুরো কী কপি করে পেস্ট করুন।');return 'bad';}
-  voiceCraftService.key.set(v);e.value='';e.type='password';$('#ttsVEye').textContent='👁 দেখান';vcKeyBox();ttsUI();return 'saved';}
+let vcEditing=false;
+const vcTail=k=>k?(k.slice(0,6)+'…'+k.slice(-4)):'';
+function vcKeyView(){const has=voiceCraftService.hasKey();
+  $('#vcKeyHave').classList.toggle('hidden',!has||vcEditing);$('#vcKeyNew').classList.toggle('hidden',has&&!vcEditing);
+  $('#vcKeyTail').textContent=has?vcTail(voiceCraftService.key.get()):'';$('#ttsVCancel').classList.toggle('hidden',!(has&&vcEditing));}
+function vcSaveTyped(){const e=$('#ttsVKey');const v=e.value.trim();if(!v)return 'none';
+  if(/\s/.test(v)||v.length<10){alert('কীটা ঠিক মনে হচ্ছে না। VoiceCraft-এর API Keys পাতা থেকে পুরো কী (sk_vc_…) কপি করে পেস্ট করুন।');return 'bad';}
+  voiceCraftService.key.set(v);e.value='';e.type='password';$('#ttsVEye').textContent='👁 দেখান';vcEditing=false;vcKeyView();ttsUI();return 'saved';}
 $('#ttsVSave').onclick=()=>{const r=vcSaveTyped();
-  if(r==='saved')ttsSay('✔ VoiceCraft কী সেভ হয়েছে — এই ফোনে নিরাপদে (এনক্রিপ্ট করে) থাকবে, আপনি না মুছলে মুছবে না।',true);
-  else if(r==='none')ttsSay(voiceCraftService.hasKey()?'কী আগেই সেভ করা আছে। বদলাতে নতুন কী পেস্ট করে "সেভ" চাপুন।':'আগে উপরের ঘরে কী পেস্ট করুন।',voiceCraftService.hasKey());};
+  if(r==='saved')ttsSay('✔ VoiceCraft কী সেভ হয়েছে। এটা আর কোথাও পুরো দেখানো হবে না — আপনি না মুছলে থেকে যাবে।',true);
+  else if(r==='none')ttsSay('আগে ঘরে কী পেস্ট করুন।');};
 $('#ttsVKey').addEventListener('keydown',ev=>{if(ev.key==='Enter'){ev.preventDefault();$('#ttsVSave').click();}});
-$('#ttsVKey').addEventListener('input',e=>{if(e.target.dataset.shown==='1')e.target.dataset.shown='';});
-$('#ttsVEye').onclick=()=>{const e=$('#ttsVKey');
-  if(e.type==='password'){if(!e.value&&voiceCraftService.hasKey()){e.value=voiceCraftService.key.get();e.dataset.shown='1';}e.type='text';$('#ttsVEye').textContent='🙈 লুকান';}
-  else{e.type='password';if(e.dataset.shown==='1'){e.value='';e.dataset.shown='';}$('#ttsVEye').textContent='👁 দেখান';vcKeyBox();}};
-$('#ttsVDel').onclick=()=>{if(voiceCraftService.hasKey()&&!confirm('VoiceCraft API কী এই ফোন থেকে মুছে ফেলবেন?'))return;
-  voiceCraftService.key.del();const e=$('#ttsVKey');e.value='';e.type='password';e.dataset.shown='';$('#ttsVEye').textContent='👁 দেখান';vcKeyBox();ttsUI();ttsSay('VoiceCraft কী মুছে ফেলা হয়েছে।',true);};
+$('#ttsVEye').onclick=()=>{const e=$('#ttsVKey');const show=e.type==='password';e.type=show?'text':'password';$('#ttsVEye').textContent=show?'🙈 লুকান':'👁 দেখান';};   // only what is being typed, never the saved key
+$('#ttsVChange').onclick=()=>{vcEditing=true;vcKeyView();$('#ttsVKey').focus();};
+$('#ttsVCancel').onclick=()=>{vcEditing=false;const e=$('#ttsVKey');e.value='';e.type='password';vcKeyView();};
+$('#ttsVDel').onclick=()=>{if(!confirm('VoiceCraft API কী মুছে ফেলবেন?'))return;
+  voiceCraftService.key.del();vcEditing=false;const e=$('#ttsVKey');e.value='';e.type='password';$('#ttsVEye').textContent='👁 দেখান';vcKeyView();ttsUI();ttsSay('VoiceCraft কী মুছে ফেলা হয়েছে।',true);};
 $('#ttsVTest').onclick=async()=>{if(ttsJob)return;if(vcSaveTyped()==='bad')return;
   if(!voiceCraftService.hasKey()){ttsSay('✖ আগে VoiceCraft API কী দিন ও "সেভ" চাপুন।');return;}
   ttsJob={cancel:false,label:'পরীক্ষা'};ttsUI();ttsSay('🔌 VoiceCraft-এ ছোট একটা লেখা পাঠিয়ে পরীক্ষা হচ্ছে…');
   try{const b=await ttsVoiceCraft('পরীক্ষা চলছে। ভয়েসক্রাফট সংযোগ ঠিক আছে।');const w=toWav(b);const a=new Audio(URL.createObjectURL(w));a.play().catch(()=>{});
-    ttsSay('✔ সংযোগ ঠিক আছে — কী কাজ করছে। পরীক্ষার ভয়েস বাজছে ('+toBn(b.duration.toFixed(1))+' সেকেন্ড)।',true);}
+    ttsSay('✔ সংযোগ ঠিক আছে — কী কাজ করছে। পরীক্ষার ভয়েস বাজছে ('+toBn(b.duration.toFixed(1))+' সেকেন্ড)'+(TTS.vVoiceName?' · ভয়েস: '+TTS.vVoiceName:'')+'।',true);}
   catch(e){ttsSay('✖ '+ttsErr(e));}finally{ttsJob=null;ttsUI();}};
 $('#ttsVList').onclick=vcVoices;
 let vcSrchT=null;$('#ttsVSearch').addEventListener('input',()=>{vcPaintVoices();clearTimeout(vcSrchT);const q=$('#ttsVSearch').value.trim();if(q.length<2||!voiceCraftService.hasKey())return;
@@ -4159,10 +4162,12 @@ let vcSrchT=null;$('#ttsVSearch').addEventListener('input',()=>{vcPaintVoices();
     if(add){try{localStorage.setItem('tfx_vcvoices',JSON.stringify(vcList.slice(0,1500)));}catch(e){}vcPaintVoices();}}catch(e){}},600);});
 $('#ttsVVoice').onchange=e=>{TTS.vVoice=e.target.value;TTS.vVoiceName=TTS.vVoice?((e.target.selectedOptions[0]||{}).textContent||'').replace(/^✔ /,''):'';$('#ttsVVoiceId').value='';save();ttsUI();
   ttsSay(TTS.vVoice?'✔ ভয়েস সেভ হয়েছে: '+TTS.vVoiceName+' — বদল না করা পর্যন্ত এটাই থাকবে।':'VoiceCraft-এ একটা ভয়েস বেছে নিতে হবে।',!!TTS.vVoice);};
-$('#ttsVVoiceId').addEventListener('change',e=>{const v=e.target.value.trim();if(!v)return;if(v.length>120){alert('ভয়েসের ID ঠিক মনে হচ্ছে না।');return;}
+$('#ttsVVoiceId').addEventListener('change',e=>{const v=e.target.value.trim();if(!v)return;
+  if(/^sk_/i.test(v)){e.target.value='';alert('এটা API কী — ভয়েস ID নয়। ভয়েস ID "vk_" দিয়ে শুরু হয়।');return;}
+  if(v.length>120){alert('ভয়েস ID ঠিক মনে হচ্ছে না।');return;}
   TTS.vVoice=v;TTS.vVoiceName=(vcList.find(x=>x.id===v)||{}).name||v;e.target.value='';save();vcPaintVoices();ttsUI();ttsSay('✔ ভয়েস সেভ হয়েছে: '+TTS.vVoiceName+' — এবার "সংযোগ পরীক্ষা" চাপুন।',true);});
 bindT('ttsVSpeed','vSpeed',true);
-vcKeyBox();vcPaintVoices();
+vcKeyView();vcPaintVoices();
 $('#ttsCList').onclick=cartVoices;$('#ttsGo').onclick=async()=>{await ttsBuildAll();if(hasAudio&&$('#ttsStatus').classList.contains('ok')&&scenes.length)setTimeout(()=>{if(onScreen('voice'))flashGo();},400);};$('#ttsSample').onclick=ttsSample;$('#ttsStop').onclick=()=>{if(ttsJob)ttsJob.cancel=true;};
 function flashGo(){const b=D.querySelector('#s-voice .bottom .btn');if(b){b.classList.add('pulse');setTimeout(()=>b.classList.remove('pulse'),2400);}}
 {const g=$('#gkey');if(g)g.addEventListener('change',()=>setTimeout(ttsUI,50));}
@@ -7825,5 +7830,108 @@ try{build();}catch(e){console.warn('tf26 panel',e);}
 try{exportBox();}catch(e){console.warn('tf26 export',e);}
 })();
 </script><!--/tf26-->
+<script id="tfReadMode">
+/* 📖 Reading design — a video with no voice is made to be READ:
+   • each news sentence is shown whole, large and clear (no half-sentence subtitles),
+   • the words light up at reading pace, with a thin progress line, so the eye knows where it is,
+   • every scene stays on screen long enough to read it (ধীরে / স্বাভাবিক / দ্রুত),
+   • only music plays. With a voice (AI or own) nothing here changes. */
+(function(){'use strict';
+if(window.__tfRead)return;window.__tfRead=1;
+const D=document;
+const g=(f,d)=>{try{return f();}catch(e){return d;}};
+function on(){return g(()=>settings.readMode!==false&&!hasAudio&&!LIVE&&scenes.length>0,false);}
+window.tfReadOn=on;
+const RATE={slow:1.5,normal:1.9,fast:2.5};   // words a second
+const words=t=>String(t||'').trim().split(/\s+/).filter(Boolean);
+const tx=sc=>String((sc&&sc.text)||'').replace(/[*_#`>]/g,'').replace(/\s+/g,' ').trim();
+const body=sc=>sc&&!sc.special&&!sc.isChapter&&!sc.headBlock&&tx(sc).length>0;
+/* 1) time to read */
+if(typeof autoDur==='function'){const _ad=autoDur;autoDur=function(sc){const d=_ad.apply(this,arguments);if(!on()||!body(sc))return d;
+  const n=words(tx(sc)).length,r=RATE[settings.readSpeed]||RATE.normal;return Math.max(4.5,Math.min(45,n/r+1.8));};}
+/* 1b) no news reader (character) in a reading video — only the news photos / animations */
+if(typeof assignShots==='function'){const _as=assignShots;assignShots=function(arr){if(on()){(arr||scenes).forEach(sc=>{sc.shot='field';sc.cutAt=null;sc.anchorSuper=false;});return;}return _as.apply(this,arguments);};}
+/* 2) drawing */
+const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
+function lay(c,s,maxW,size,weight){c.textAlign='left';c.font=weight+' '+size+'px '+FONT;const ws=words(s),out=[];let cur=[],w=0;const sp=c.measureText(' ').width;
+  ws.forEach(x=>{const xw=c.measureText(x).width;if(cur.length&&w+sp+xw>maxW){out.push(cur);cur=[];w=0;}cur.push(x);w+=(cur.length>1?sp:0)+xw;});if(cur.length)out.push(cur);return out;}
+function fit(c,s,maxW,maxH,big,small,weight,lh){let size=big;for(;size>=small;size-=2){const L=lay(c,s,maxW,size,weight);if(L.length*size*lh<=maxH)return{size,pages:[L]};}
+  size=small;const L=lay(c,s,maxW,size,weight);const per=Math.max(1,Math.floor(maxH/(size*lh)));const pages=[];for(let i=0;i<L.length;i+=per)pages.push(L.slice(i,i+per));return{size,pages};}
+function rrect(c,x,y,w,h,r){c.beginPath();if(c.roundRect)c.roundRect(x,y,w,h,r);else c.rect(x,y,w,h);}
+function draw(T){
+  const tt=Math.min(T,Math.max(0,total-.001));const i=sceneAt(tt);const sc=scenes[i];if(!body(sc))return;
+  const t=tt-sc.start,dur=Math.max(.5,sc.dur||1);
+  const A=(typeof ASPECTS!=='undefined'&&ASPECTS[settings.aspect])||[1920,1080];const MW=A[0],MH=A[1];
+  const c=mctx;c.save();c.setTransform(Q,0,0,Q,0,0);c.textAlign='left';c.direction='ltr';c.shadowBlur=0;try{c.letterSpacing='0px';}catch(e){}
+  const s=tx(sc),wide=MW>MH;
+  // where the reading text goes
+  let box,paper=false;
+  if(!wide){const sh=Math.round(1080*MW/1920),free=MH-sh,top=Math.round(free*(MH>1500?.42:.45)),tkH=MH>1500?78:60,tkY=MH>1500?MH-250:MH-tkH;
+    const y0=top+sh+18,y1=(settings.ticker?tkY:MH)-18;if(y1-y0>170){box={x:34,y:y0,w:MW-68,h:y1-y0};paper=true;}}
+  if(!box){const bottom=wide?(settings.ticker?MH-66-22:MH-30):MH-40;const h=wide?Math.round(MH*.34):Math.round(MH*.3);box={x:wide?64:30,y:bottom-h,w:MW-(wide?128:60),h};}
+  const pad=paper?28:34,lh=1.42;const chs=scenes.filter(x=>x.isChapter&&!x.special&&!x.headBlock);let ci=0;for(let j=0;j<=i;j++){const x=scenes[j];if(x.isChapter&&!x.special&&!x.headBlock)ci++;}
+  const pill=chs.length>1&&ci?('খবর '+toBn(ci)+'/'+toBn(chs.length)):'',head=wide?String(sc.chapterTitle||'').trim():'';
+  const hs=paper?(MH>1500?38:30):(wide?30:26);const headH=(head||pill)?hs+22:0;
+  const big=paper?(MH>1500?70:54):(wide?56:44),small=paper?(MH>1500?46:36):(wide?38:30);
+  const F=fit(c,s,box.w-pad*2-14,box.h-pad*2-headH-10,big,small,700,lh);
+  // which page, and how far the reader is (words light up at reading pace, a little ahead of time)
+  const f=clamp((t-.35)/(dur*.86));
+  const lens=F.pages.map(p=>p.reduce((a,l)=>a+l.length,0));const totalW=lens.reduce((a,b)=>a+b,0)||1;
+  let k=f*totalW,pi=0;while(pi<F.pages.length-1&&k>=lens[pi]){k-=lens[pi];pi++;}
+  const lines=F.pages[pi],litW=Math.ceil(k+.001);
+  const usedH=lines.length*F.size*lh+headH;const bh=Math.min(box.h,usedH+pad*2+10);const ease=1-Math.pow(1-clamp(t/.45),3);const by=box.y+(paper?(box.h-bh)/2:box.h-bh)+(1-ease)*36;
+  // panel
+  const appear=clamp(t/.35);c.globalAlpha=appear;
+  if(paper){c.fillStyle='rgba(255,255,255,.78)';rrect(c,box.x,by,box.w,bh,18);c.fill();}
+  else{c.save();c.shadowColor='rgba(0,0,0,.45)';c.shadowBlur=24;c.fillStyle='rgba(9,11,18,.95)';rrect(c,box.x,by,box.w,bh,20);c.fill();c.restore();}
+  c.fillStyle=(typeof C!=='undefined'&&C.red)||'#E5391B';rrect(c,box.x,by,10,bh,5);c.fill();
+  let y=by+pad;
+  if(head||pill){let x=box.x+pad+14;c.textBaseline='middle';const cy=y+hs*.55;
+    if(pill){c.font='800 '+Math.round(hs*.86)+'px '+FONT;const pw=c.measureText(pill).width+hs*.9;c.fillStyle=(typeof C!=='undefined'&&C.red)||'#E5391B';rrect(c,x,cy-hs*.62,pw,hs*1.24,hs*.62);c.fill();c.fillStyle='#fff';c.fillText(pill,x+hs*.45,cy+1);x+=pw+14;}
+    if(head){c.font='800 '+hs+'px '+FONT;c.fillStyle=paper?'#C2311A':'#FF8A73';let h2=head;const room=box.x+box.w-pad-x;while(c.measureText(h2).width>room&&h2.length>8)h2=h2.slice(0,-2);if(h2!==head)h2=h2.replace(/\s*\S*$/,'')+'…';c.fillText(h2,x,cy);}
+    y+=headH;}
+  c.textBaseline='alphabetic';c.font='700 '+F.size+'px '+FONT;const sp=c.measureText(' ').width;
+  const on1=paper?'#141416':'#FFFFFF',off1=paper?'rgba(20,20,22,.38)':'rgba(255,255,255,.42)';
+  const red=(typeof C!=='undefined'&&C.red)||'#E5391B',num=/[০-৯0-9]/;
+  let n=0;lines.forEach((L,li)=>{let x=box.x+pad+14;const yy=y+F.size*.98+li*F.size*lh;L.forEach(w=>{const ww=c.measureText(w).width;
+    if(n===litW-1&&f<.995){c.fillStyle=paper?'rgba(255,210,63,.9)':'rgba(229,57,27,.9)';rrect(c,x-6,yy-F.size*.86,ww+12,F.size*1.12,8);c.fill();}   // the word being read
+    c.fillStyle=n<litW?(num.test(w)&&!(n===litW-1&&f<.995&&!paper)?red:on1):off1;c.fillText(w,x,yy);x+=ww+sp;n++;});});
+  // progress line + page dots
+  const py=by+bh-7;c.fillStyle=paper?'rgba(20,20,22,.12)':'rgba(255,255,255,.14)';c.fillRect(box.x+14,py,box.w-28,4);
+  c.fillStyle=(typeof C!=='undefined'&&C.red)||'#E5391B';c.fillRect(box.x+14,py,(box.w-28)*clamp(t/dur),4);
+  if(F.pages.length>1){F.pages.forEach((_,j)=>{c.beginPath();c.arc(box.x+box.w-pad-j*18-6,by+pad+6,5,0,Math.PI*2);c.fillStyle=j===F.pages.length-1-pi?(paper?'#141416':'#fff'):(paper?'rgba(20,20,22,.25)':'rgba(255,255,255,.3)');c.fill();});}
+  c.globalAlpha=1;c.restore();}
+let depth=0;
+function wrap(){if(typeof renderAt!=='function'||renderAt.__tfRead)return;const _r=renderAt;
+  const w=function(T){if(depth||!on())return _r.apply(this,arguments);depth++;const s0=settings.subs;settings.subs=false;
+    try{_r.apply(this,arguments);}finally{settings.subs=s0;depth--;}
+    try{if(!(typeof inThumb==='function'&&inThumb(T)))draw(T);}catch(e){console.warn('read',e);}};
+  w.__tfRead=true;renderAt=w;}
+wrap();setTimeout(wrap,1500);setTimeout(wrap,4000);
+/* 3) re-time the scenes when the switch or the speed changes */
+function relayout(){try{save();}catch(e){}try{if(scenes.length&&!hasAudio){layout();if(typeof buildEvents==='function')buildEvents();if(typeof renderList==='function')renderList();}dirty=true;}catch(e){}}
+window.tfReadRelayout=relayout;
+/* 4) the switch */
+function ui(){if(D.getElementById('tfReadBox'))return;
+  const box=D.createElement('div');box.id='tfReadBox';
+  const mob=!!D.getElementById('s-home');
+  const inner=`<b style="font-size:15px">📖 ভয়েস ছাড়া ভিডিও — পড়ার ডিজাইন</b>
+   <small style="display:block;opacity:.75;margin:4px 0 10px;line-height:1.5">ভয়েস না থাকলে প্রতিটা খবর পুরো বাক্যে, বড় পরিষ্কার লেখায় দেখাবে। পড়ার গতিতে শব্দগুলো একটা একটা করে উজ্জ্বল হবে, আর প্রতিটা দৃশ্য পড়ে শেষ করার মতো সময় পাবে। শুধু মিউজিক বাজবে।</small>
+   <label style="display:flex;align-items:center;gap:10px;margin:6px 0"><input type="checkbox" id="tfReadOn" ${mob?'class="sw"':''}> চালু রাখুন</label>
+   <label style="display:flex;align-items:center;gap:10px;margin:6px 0">পড়ার গতি <select id="tfReadSpeed" ${mob?'class="inline"':''} style="margin-left:auto"><option value="slow">ধীরে</option><option value="normal">স্বাভাবিক</option><option value="fast">দ্রুত</option></select></label>`;
+  if(mob){const none=D.getElementById('vNone');if(!none)return;box.style.cssText='margin-top:12px;padding-top:12px;border-top:1px solid rgba(0,0,0,.08)';box.innerHTML=inner;none.appendChild(box);
+    const p=none.querySelector('p small');if(p)p.textContent='শুধু মিউজিক বাজবে — খবর পুরো বাক্যে পড়ার মতো করে পর্দায় দেখাবে।';}
+  else{const pv=D.getElementById('ttsProv');const sx=pv&&pv.closest('.sx');const tts=D.getElementById('tfTTS');
+    if(sx){const sec=D.createElement('section');sec.className='sx';sec.innerHTML='<div class="sxh"><h3>ভয়েস ছাড়া ভিডিও — পড়ার ডিজাইন</h3><p>ভয়েস না দিলে খবরটা পড়ে বোঝার মতো করে দেখাবে।</p></div>';
+      const b=D.createElement('div');b.className='sxb';box.innerHTML=inner.replace(/^\s*<b[^>]*>[^<]*<\/b>/,'');b.appendChild(box);sec.appendChild(b);let after=sx;const own=[...sx.parentElement.children].find(x=>x.classList&&x.classList.contains('sx')&&/নিজের কণ্ঠে/.test(x.textContent.slice(0,40)));if(own)after=own;after.after(sec);}
+    else if(tts&&tts.parentElement){box.className='card';box.innerHTML=inner;tts.after(box);}else return;}
+  const cb=D.getElementById('tfReadOn'),sp=D.getElementById('tfReadSpeed');
+  cb.checked=settings.readMode!==false;sp.value=settings.readSpeed||'normal';
+  cb.onchange=()=>{settings.readMode=cb.checked;relayout();};
+  sp.onchange=()=>{settings.readSpeed=sp.value;relayout();};}
+ui();setTimeout(ui,1500);setTimeout(ui,4000);
+})();
+</script>
+
 </body>
 </html>
