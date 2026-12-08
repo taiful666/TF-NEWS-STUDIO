@@ -748,21 +748,41 @@ public class MainActivity extends Activity {
                 try {
                     if (url == null || !url.startsWith("https://")) throw new Exception("only https");
                     String m = method == null || method.isEmpty() ? "GET" : method.toUpperCase();
-                    c = (HttpURLConnection) new URL(url).openConnection();
-                    c.setRequestMethod(m);
-                    c.setConnectTimeout(20000);
-                    c.setReadTimeout(180000);
-                    c.setRequestProperty("User-Agent", "TFNewsStudio/" + Updater.currentName(app) + " (Android)");
-                    if (headersJson != null && !headersJson.isEmpty()) {
-                        JSONObject h = new JSONObject(headersJson);
+                    JSONObject h = headersJson != null && !headersJson.isEmpty() ? new JSONObject(headersJson) : new JSONObject();
+                    String u = url;
+                    String firstHost = new URL(url).getHost();
+                    for (int hop = 0; hop < 6; hop++) {
+                        URL cu = new URL(u);
+                        if (!"https".equals(cu.getProtocol())) throw new Exception("only https");
+                        boolean sameHost = cu.getHost().equalsIgnoreCase(firstHost);
+                        c = (HttpURLConnection) cu.openConnection();
+                        c.setInstanceFollowRedirects(false);
+                        c.setRequestMethod(m);
+                        c.setConnectTimeout(20000);
+                        c.setReadTimeout(180000);
+                        c.setRequestProperty("User-Agent", "TFNewsStudio/" + Updater.currentName(app) + " (Android)");
                         java.util.Iterator<String> it = h.keys();
-                        while (it.hasNext()) { String k = it.next(); c.setRequestProperty(k, h.optString(k)); }
-                    }
-                    if (body != null && !body.isEmpty() && !"GET".equals(m)) {
-                        byte[] b = body.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-                        c.setDoOutput(true);
-                        c.setFixedLengthStreamingMode(b.length);
-                        try (OutputStream o = c.getOutputStream()) { o.write(b); }
+                        while (it.hasNext()) {
+                            String k = it.next();
+                            // the API key never goes to another server (a redirect to file storage)
+                            if (!sameHost && "authorization".equalsIgnoreCase(k)) continue;
+                            c.setRequestProperty(k, h.optString(k));
+                        }
+                        if (body != null && !body.isEmpty() && !"GET".equals(m)) {
+                            byte[] b = body.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                            c.setDoOutput(true);
+                            c.setFixedLengthStreamingMode(b.length);
+                            try (OutputStream o = c.getOutputStream()) { o.write(b); }
+                        }
+                        int rc = c.getResponseCode();
+                        String loc = c.getHeaderField("Location");
+                        if (rc >= 300 && rc < 400 && loc != null) {
+                            u = new URL(cu, loc).toString();
+                            c.disconnect();
+                            if (rc == 303 || "POST".equals(m) && (rc == 301 || rc == 302)) { m = "GET"; }
+                            continue;
+                        }
+                        break;
                     }
                     int code = c.getResponseCode();
                     InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
