@@ -5447,7 +5447,7 @@ try{window.drawThumb=drawThumb;window.thData=thData;window.thDraw=redraw;window.
         const lh = size * 1.36, blockH = lines.length * lh, yC = (by0 + by1) / 2, y0 = yC - blockH / 2 + size * .98;
         const v = ((sc.seed || 0) + c.i) % 3, lt = c.lt;
         const ab = E(lt / .45), aw = 90 * ab; if (aw > 1) rect(MW / 2 - aw / 2, y0 - size - 22, aw, 6, C.red);
-        lines.forEach((l, i) => animLine(l, jx, y0 + i * lh, size, C.ink, 'justify', 700, E((lt - .06 - i * .12) / .38), v, jw, i === lines.length - 1));
+        lines.forEach((l, i) => animLine(l, MW / 2, y0 + i * lh, size, C.ink, 'center', 700, E((lt - .06 - i * .12) / .38), v, jw, i === lines.length - 1));   // centred, normal word spacing
       }
     }
     else if (!sc.isChapter && LIVE && by1 - by0 > 80) { mono('সর্বশেষ খবর · ' + bnClock(), MW / 2, (by0 + by1) / 2, 26, C.mid, 'center'); }
@@ -6401,7 +6401,7 @@ function headLayout(s,maxW,avail){const k=s+'|'+maxW+'|'+avail+'|'+FONT;const hi
   let size=Math.min(86,Math.max(40,avail/2.5)),lines=wrapLines(s,maxW,size,700);
   while(size>32&&lines.length*size*1.24>avail){size-=3;lines=wrapLines(s,maxW,size,700);}
   const maxL=Math.max(1,Math.floor(avail/(size*1.24)));if(lines.length>maxL){lines=lines.slice(0,maxL);lines[maxL-1]+='…';}
-  const sp=tw(' ',size,700);const L=lines.map((l,li)=>{let x=0;const ws=l.split(' ').filter(Boolean),wl=ws.map(w=>tw(w,size,700)),sum=wl.reduce((a,b)=>a+b,0);let g=sp;if(li<lines.length-1&&ws.length>1){const g2=(maxW-sum)/(ws.length-1);if(g2>=sp&&g2<=size*2)g=g2;}return ws.map((w,i)=>{const ww=wl[i];const o={w,x,ww};x+=ww+g;return o;});});
+  const sp=tw(' ',size,700);const L=lines.map((l,li)=>{let x=0;const ws=l.split(' ').filter(Boolean),wl=ws.map(w=>tw(w,size,700)),sum=wl.reduce((a,b)=>a+b,0);let g=sp;/* normal word spacing, no stretched lines */return ws.map((w,i)=>{const ww=wl[i];const o={w,x,ww};x+=ww+g;return o;});});
   const r={size,L};if(LC.size>300)LC.delete(LC.keys().next().value);LC.set(k,r);return r;}
 function headStart(sc,head){if(sc._h15===head&&sc._hs15!=null)return sc._hs15;const i=sIdx(sc);let s=sc.start||0;
   for(let k=i-1;k>=0;k--){const p=scenes[k];if(headText(p)!==head)break;s=p.start||0;}sc._h15=head;sc._hs15=s;return s;}
