@@ -1480,7 +1480,8 @@ RULES:
 - Short sentences. Each scene = 1-2 sentences (15-30 words). Put a blank line between scenes.
 - Group into 1-4 sections; start each section with a line "# <short Bangla headline>".
 - Keep numbers with units in Bangla digits (e.g. ১২০ জন, ৮০ টাকা, ২৫%) so charts can be drawn. Keep place and country names.
-- Wrap the single most important word of each section in *asterisks*.
+- Each "# " section heading must itself be a complete, clear headline (5-10 words) that tells the news on its own — never one word or a cut-off phrase.
+- Wrap the key phrase of each section (2-4 words that make sense on their own, e.g. *৩ ঘণ্টার যানজট*) in *asterisks* — never a single random word.
 - AUDIENCE ENGAGEMENT (very important: viewers watch but do not comment): in several places (not only the end) add ONE short spoken line that invites the viewer to take part — a direct question about the news ("আপনার এলাকায় কি এমন ঘটেছে? কমেন্টে জানান"), asking their opinion, asking them to like/share and to follow "${settings.brand||'আমাদের চ্যানেল'}" — the video goes on BOTH YouTube and Facebook, so a follow line must name both (e.g. "ইউটিউবে দেখলে ${settings.brand||'আমাদের'} চ্যানেলটি সাবস্ক্রাইব করুন, আর ফেসবুকে দেখলে পেজটি ফলো করুন"), never only "পেজটি ফলো করুন". Use DIFFERENT wording every time (never repeat the same line), keep it natural and respectful, and say the channel name "${settings.brand||''}" 1-2 times so viewers remember it. These lines are part of the script scenes; they must not change any fact.
 - Also write 4-8 short ticker headlines (each ≤ 60 Bangla characters) from the facts.${settings.webSearch?`
 - WEB SEARCH IS ON: first search the web for the latest, verified information on this topic (prefer reputable Bangladeshi and international news outlets). The raw text may be only a topic or headline — research it. Use only facts you found or that are in the raw text, mention when (date) things happened, and list the sources you used.`:''}
@@ -1524,7 +1525,7 @@ RULES:
 - Do not use the same template for two consecutive scenes.
 - "who" must be one of: ${WHO_LIST}.
 - icons must be EXACT names from the icon list below (Lucide). Pick concrete, literal icons.
-- head ≤ 40 Bangla characters, labels ≤ 14. All visible text in Bangla.
+- head ≤ 40 Bangla characters, labels ≤ 14. All visible text in Bangla. Every head/label must be a complete phrase that makes sense to a viewer watching WITHOUT sound — never a single random word, never a sentence cut in the middle.
 - nums.v must be a plain number (e.g. 120000).${photos}
 
 ICON LIST: ${ICON_NAMES.join(',')}
@@ -2211,12 +2212,12 @@ const FXV=[
 
  // 8 kinetic text over the photo (word by word, one word marked yellow)
  ,(sc,t,k,img,g,fl)=>{fxImg(img,0,0,W,H,{z:1.12+.08*k,px:(fl?1:-1)*30*k,g,flip:fl});rect(0,0,W,H,'rgba(6,8,16,.62)');
-   const words=shortText(sc.text.replace(/\*/g,''),150).split(' ');const key=(sc.hlx&&sc.hlx.s||'').split(' ')[0];const fs=72,lh=fs*1.35,maxW=1500;let x=210,y=330,li=0;
+   const words=shortText((sc.readTxt||sc.text).replace(/\*/g,''),150).split(' ');const key='';const fs=72,lh=fs*1.35,maxW=1500;let x=210,y=330,li=0;
    rect(150,250,12,eo(prog(t,.1,.5))*Math.min(4,Math.ceil(words.length/7))*lh,C.red);
    words.forEach((w,wi)=>{const ww=tw(w+' ',fs,700);if(x+ww>210+maxW){x=210;y+=lh;li++;}if(li>3)return;const p=eo(prog(t,.15+wi*.11,.35));if(p>0){ctx.save();ctx.globalAlpha=p;const mk=key&&w.includes(key);if(mk){ctx.fillStyle='#FFE14D';ctx.fillRect(x-6,y-fs*.82,tw(w,fs,700)*eo(prog(t,.3+wi*.11,.4))+12,fs*1.05);}text(w,x,y+(1-p)*24,fs,mk?C.ink:'#fff','left',700);ctx.restore();}x+=ww;});}
  // 9 dark split: photo left, animated lines right
  ,(sc,t,k,img,g,fl)=>{rect(0,0,W,H,'#0E1220');const p=eo(prog(t,0,.8));ctx.save();ctx.beginPath();ctx.rect(0,0,960*p,H);ctx.clip();fxImg(img,0,0,960,H,{z:1.08+.08*k,g,flip:fl});ctx.restore();rect(960*p-8,0,8,H,C.red);
-   const hd=shortText(fxHead(sc),60);para(hd,1040,250,760,64,'#fff',3,1.25,700,'left',prog(t,.4,.7));const lines=wrapLines(shortText(sc.text.replace(/\*/g,''),180),760,38,600).slice(0,5);
+   const hd=shortText(fxHead(sc),60);para(hd,1040,250,760,64,'#fff',3,1.25,700,'left',prog(t,.4,.7));const lines=wrapLines(shortText((sc.readTxt||sc.text).replace(/\*/g,''),180),760,38,600).slice(0,5);
    lines.forEach((l,i)=>{const q=eo(prog(t,1+i*.3,.5));if(q<=0)return;ctx.save();ctx.globalAlpha=q;text(l,1040+(1-q)*40,520+i*56,38,'#C9CFDD','left',600);ctx.restore();});}
 ];
 def('photofx','ছবি — নানা স্টাইল (রং-অ্যানিমেশন বদলায়)',true,(sc,t)=>{const img=scImg(sc);if(!img){TPL.iconhero.draw(sc,t,sc.dur);return;}const k=clamp(t/sc.dur);const v=(sc.fxv==null?sc.seed:sc.fxv)%FXV.length;FXV[v](sc,t,k,img,(sc.fxg==null?sc.seed:sc.fxg),!!sc.fxf);},'ছবি');
@@ -2225,7 +2226,7 @@ function photoPick(sc,mm){return sc.pfx||'photofx';}
 
 /* ---------- highlighted key phrases ---------- */
 const HL_SKIP=['headline','breaking','word','quote','question','number','percent','compare','chapter','intro','outro','calendar'];
-function pickHL(sc){if(sc.isChapter||sc.special)return null;const txt=sc.text.replace(/\*/g,'').replace(/\s+/g,' ').trim();if(txt.length<22)return null;
+function pickHL(sc){if(sc.isChapter||sc.special)return null;if(sc.scrOn&&sc.hlSet&&sc.hl)return{s:sc.hl};const txt=sc.text.replace(/\*/g,'').replace(/\s+/g,' ').trim();if(txt.length<22)return null;
   const q=txt.match(/[“"‘']([^”"’']{6,70})[”"’']/);if(q)return{s:q[1],q:1};
   const n=txt.match(/[০-৯0-9][০-৯0-9,.]*\s*(?:%|শতাংশ|জন|টাকা|কোটি|লাখ|হাজার|কিলোমিটার|কিমি|মিটার|ঘণ্টা|দিন|বছর|টন|মাস)(?:\s+[^\s,।]+){0,3}/);if(n&&n[0].length>=5)return{s:n[0]};
   const parts=txt.split(/[,।;:—!?]/).map(s=>s.trim()).filter(s=>s.length>=12&&s.length<=52);if(parts.length){parts.sort((a,b)=>b.length-a.length);return{s:parts[0]};}
@@ -7384,6 +7385,7 @@ function numPhrase(sent){const m=clean(sent).match(/[০-৯0-9][০-৯0-9,.]*[
 function keyPhrase(sc,avoid){
   const key=sc.text+'|'+avoid.join('|');if(sc._kpK===key)return sc._kp;
   const ss=sentences(clean(sc.text)),cand=[];
+  if(sc.scrOn&&sc.hlSet&&sc.hl)cand.push(clean(sc.hl));
   if(PL(sc).tag)cand.push(clean(PL(sc).tag));
   ss.forEach(s=>{cand.push(numPhrase(s));cand.push(tailPhrase(s));});
   try{const h=sc.hlx||(typeof pickHL==='function'?pickHL(sc):null);if(h&&h.s&&clean(h.s).length<=30)cand.push(clean(h.s));}catch(e){}
@@ -7410,13 +7412,13 @@ const CYC=6.5;   // one round: come in → marker runs over the words → go out
 function drawHead(sc,T,head,x0,br,avail,MW,col){
   if(!head||avail<40)return;col=col||'#fff';
   const {size,L}=headLayout(head,MW-x0*2,avail);const lh=size*1.24;const y0=br+(avail-L.length*lh)/2+size*.95;
-  const lt=LIVE?99:Math.max(0,T-headStart(sc,head));const cyc=Math.floor(lt/CYC),ct=lt-cyc*CYC;
+  const lt=LIVE?99:Math.max(0,T-headStart(sc,head));const cyc=0,ct=Math.min(lt,CYC-.9);   // once, then still
   const v=(hash(head)+cyc)%4;const all=L.flat(),n=all.length;
   const inEnd=Math.min(1.3,.25+n*.07)+.45,outAt=CYC-.42;
   let wi=0;
   // marker (after the words came in)
   const mt=(ct-inEnd)/(outAt-inEnd-.3);
-  if(mt>0&&mt<1&&n>1&&!sc.special){const f=mt*n,a=Math.min(n-1,Math.floor(f)),fr=eio(Math.min(1,(f-a)*2.2));const b=Math.min(n-1,a+1);
+  if(false&&mt>0&&mt<1&&n>1&&!sc.special){const f=mt*n,a=Math.min(n-1,Math.floor(f)),fr=eio(Math.min(1,(f-a)*2.2));const b=Math.min(n-1,a+1);
     const pos=[];L.forEach((ln,li)=>ln.forEach(o=>pos.push({x:x0+o.x,y:y0+li*lh,w:o.ww})));
     const A=pos[a],B=fr>0&&b!==a?pos[b]:A;const sameLine=A.y===B.y;const mx=sameLine?A.x+(B.x-A.x)*fr:(fr<.5?A.x:B.x),mw=sameLine?A.w+(B.w-A.w)*fr:(fr<.5?A.w:B.w),my=sameLine?A.y:(fr<.5?A.y:B.y);
     const fade=Math.min(1,mt*8,(1-mt)*8);ctx.save();ctx.globalAlpha*=fade;
@@ -7426,7 +7428,7 @@ function drawHead(sc,T,head,x0,br,avail,MW,col){
     let p=LIVE?1:eo(prog(ct,d,.42));const q=LIVE?0:eio(prog(ct,outAt+i*.012,.3));
     if(cyc===0&&lt<d)p=0;
     const a=p*(1-q);if(a<=0)return;
-    const x=x0+o.x,y=y0+li*lh+Math.sin(lt*2.1-i*.55)*2.2;ctx.save();ctx.globalAlpha*=a;
+    const x=x0+o.x,y=y0+li*lh;ctx.save();ctx.globalAlpha*=a;
     if(v===0){text(o.w,x,y+(1-p)*30-q*18,size,col,'left',700);}
     else if(v===1){text(o.w,x-(1-p)*60+q*40,y,size,col,'left',700);}
     else if(v===2){const s=.45+.55*back(p);ctx.translate(x+o.ww/2,y-size*.35);ctx.scale(s,s);text(o.w,-o.ww/2,size*.35,size,col,'left',700);}
@@ -8229,6 +8231,76 @@ window.tfKeepAlive={begin,end,native};
 })();
 </script><!--/tf17-->
 
+<script id="tfScreen">/* ===================================================================
+   On-screen text that reads well with OR without a voice.
+   Gemini also writes "screen": per story a full headline, a short summary, and per narration
+   paragraph a short complete phrase for the picture (tag) and the key point as one whole sentence.
+   - top headline      = story headline (complete, understandable alone)
+   - text on the photo = tag (never a single random word, never a cut sentence)
+   - bottom text       = the key point, shown whole once; at the end of each story: সারসংক্ষেপ
+   Without "screen" data (old answers, হুবহু mode) the app behaves as before.
+   =================================================================== */
+(function(){
+if(typeof LIVE!=='undefined'&&LIVE)return;
+const norm=x=>String(x||'').replace(/[*#"'“”‘’।!?,.;:()\-–—\s]/g,'').trim();
+const cl=x=>String(x||'').replace(/[*#]/g,'').replace(/\s+/g,' ').trim();
+const end=x=>{x=cl(x).replace(/…+$/,'').trim();return x&&!/[।!?]$/.test(x)?x+'।':x;};
+const firstW=(x,n)=>cl(x).split(' ').slice(0,n).map(norm).join('');
+/* 1) the prompt */
+if(typeof buildScriptPrompt==='function'){const _b=buildScriptPrompt;buildScriptPrompt=function(){let p=_b.apply(this,arguments);
+  const add=`ON-SCREEN TEXT (very important — many viewers watch WITHOUT sound and must understand the news only by reading):
+Add to the SAME JSON object a key "screen": one entry per "# " section of the script, in the same order:
+"screen":[{"section":"<the exact # heading text>","headline":"<complete, clear headline of 6-12 words that tells the news by itself>","summary":"<ONE complete sentence (max 90 characters) that sums up this story>","cards":[{"start":"<the first 3 words of the narration paragraph>","tag":"<2-4 word complete phrase to show on the photo, max 22 characters, e.g. '৩ ঘণ্টা আটকে গাড়ি'>","point":"<the main fact of that paragraph as ONE complete, simple sentence, max 80 characters, ending with ।>"}]}]
+- "cards": exactly one card per narration paragraph (blank-line separated) of that section, same order. Engagement lines (like / comment / subscribe / follow) get a card too: their point is that same line, shortened.
+- Every headline, tag, point and summary must be a complete, meaningful phrase or sentence. Never a single random word, never a sentence cut in the middle, never "…", no abbreviations.
+- Use only facts from the script. Points must not repeat each other; together they tell the whole story in order.`;
+  p=p.indexOf('\nRAW TEXT:')>=0?p.replace('\nRAW TEXT:','\n'+add+'\n\nRAW TEXT:'):p+'\n\n'+add;return p;};}
+/* 2) the answer */
+if(typeof applyScriptObj==='function'){const _a=applyScriptObj;applyScriptObj=function(j){
+  try{settings.screen=(j&&Array.isArray(j.screen)&&j.screen.length)?j.screen.filter(x=>x&&typeof x==='object'):null;}catch(e){settings.screen=null;}
+  return _a.apply(this,arguments);};}
+/* 3) put it on the scenes after every parse */
+function paragraphs(src){const out=[];let ch=0,buf=[];const flush=()=>{const t=buf.join(' ').trim();buf=[];if(t)out.push({ch,t:cl(t)});};
+  String(src||'').replace(/\r/g,'').split('\n').forEach(L=>{const l=L.trim();if(l.startsWith('#')){flush();ch++;}else if(!l)flush();else buf.push(l);});flush();return out;}
+function apply(list){const S=settings.screen;list.forEach(sc=>{delete sc.readTxt;delete sc.readSum;delete sc.scrOn;});
+  if(!Array.isArray(S)||!S.length||!list.length)return list;
+  const chs=list.filter(x=>x.isChapter&&!x.special);
+  const story=new Map();
+  chs.forEach(c=>{const n=norm(c.chapterTitle||c.text);const st=S.find(x=>norm(x.section)===n)||S.find(x=>n&&norm(x.section)&&(norm(x.section).includes(n)||n.includes(norm(x.section))));if(st)story.set(c.chapterNo,st);});
+  if(!story.size)return list;   // a different news (or edited headings): do not guess
+  if(S.length===chs.length)chs.forEach((c,k)=>{if(!story.has(c.chapterNo))story.set(c.chapterNo,S[k]);});
+  const paras=paragraphs(($('#script')||{}).value);
+  const pIdx=new Map();   // paragraph index inside its chapter
+  const byCh={};paras.forEach(p=>{(byCh[p.ch]=byCh[p.ch]||[]).push(p.t);});
+  list.forEach(sc=>{if(sc.isChapter||sc.special)return;const st=story.get(sc.chapterNo);if(!st)return;
+    const ps=byCh[sc.chapterNo]||[];const t=cl(sc.text);let pi=ps.findIndex(p=>p.includes(t)||t.includes(p));if(pi<0)pi=ps.findIndex(p=>norm(p).includes(norm(t).slice(0,30)));
+    const cards=Array.isArray(st.cards)?st.cards:[];
+    let card=null;const para=pi>=0?ps[pi]:t;const f3=firstW(para,3),f2=firstW(para,2);
+    card=cards.find(c=>c&&c.start&&firstW(c.start,3)===f3)||cards.find(c=>c&&c.start&&firstW(c.start,2)===f2)||(pi>=0&&cards.length===ps.length?cards[pi]:null);
+    if(st.headline)sc.chapterTitle=cl(st.headline);
+    sc.scrOn=true;
+    if(card){const o=(typeof overrides!=='undefined'&&overrides[sc.raw])||{};
+      if(card.tag&&!o.hl){sc.hl=cl(card.tag);sc.hlSet=true;}
+      if(card.point){sc.readTxt=end(card.point);sc.caption=cl(card.point).length<=58?cl(card.point):(card.tag?cl(card.tag):sc.caption);}}
+    sc._pi=pi;});
+  // the headline list at the start: each headline gets its own story's photo phrase
+  const hdCh=new Set(chs.filter(c=>typeof isHeadSc==='function'&&isHeadSc(c)).map(c=>c.chapterNo));
+  list.forEach(sc=>{if(sc.isChapter||sc.special||!hdCh.has(sc.chapterNo)||sc.readTxt)return;const n=norm(sc.text);
+    const st=S.find(x=>x&&x.section&&!hdCh.has(-1)&&(norm(x.section)===n||(n.length>8&&(norm(x.section).includes(n)||n.includes(norm(x.section))))));
+    if(st){const c0=(st.cards||[]).find(c=>c&&c.tag);if(c0){sc.hl=cl(c0.tag);sc.hlSet=true;}if(st.headline)sc.readTxt=end(st.headline);}
+    else if(/বিস্তারিত/.test(sc.text)){sc.hl='বিস্তারিত খবর';sc.hlSet=true;}});
+  // summary on the last fact scene of each story (not on a like / comment / subscribe line)
+  const ENG=/কমেন্ট|লাইক|সাবস্ক্রাইব|ফলো করুন|শেয়ার করুন/;
+  const last=new Map();list.forEach((sc,i)=>{if(!sc.isChapter&&!sc.special&&story.has(sc.chapterNo)&&!ENG.test(sc.readTxt||sc.text))last.set(sc.chapterNo,i);});
+  last.forEach((i,ch)=>{const st=story.get(ch);if(st&&st.summary&&!list[i].headBlock)list[i].readSum=end(st.summary);});
+  // bottom text: the whole point (and the summary), never cut into pieces
+  list.forEach(sc=>{if(!sc.scrOn)return;const a=[];if(sc.readTxt)a.push(sc.readTxt);if(sc.readSum)a.push('সারসংক্ষেপ: '+sc.readSum);if(a.length)sc.subs=a;});
+  return list;}
+window.tfScreenApply=apply;
+if(typeof parseScript==='function'){const _p=parseScript;parseScript=function(){const r=_p.apply(this,arguments);try{apply(r);}catch(e){console.warn('screen',e);}return r;};}
+})();
+</script>
+
 <script id="tfReadMode">
 /* 📖 Reading design — a video with no voice is made to be READ:
    • each news sentence is shown whole, large and clear (no half-sentence subtitles),
@@ -8243,11 +8315,11 @@ function on(){return g(()=>settings.readMode!==false&&!hasAudio&&!LIVE&&scenes.l
 window.tfReadOn=on;
 const RATE={slow:1.5,normal:1.9,fast:2.5};   // words a second
 const words=t=>String(t||'').trim().split(/\s+/).filter(Boolean);
-const tx=sc=>String((sc&&sc.text)||'').replace(/[*_#`>]/g,'').replace(/\s+/g,' ').trim();
+const tx=sc=>String((sc&&(sc.readTxt||sc.text))||'').replace(/[*_#`>]/g,'').replace(/\s+/g,' ').trim();
 const body=sc=>sc&&!sc.special&&!sc.isChapter&&!sc.headBlock&&tx(sc).length>0;
 /* 1) time to read */
 if(typeof autoDur==='function'){const _ad=autoDur;autoDur=function(sc){const d=_ad.apply(this,arguments);if(!on()||!body(sc))return d;
-  const n=words(tx(sc)).length,r=RATE[settings.readSpeed]||RATE.normal;return Math.max(4.5,Math.min(45,n/r+1.8));};}
+  const n=words(tx(sc)+' '+(sc.readSum||'')).length,r=RATE[settings.readSpeed]||RATE.normal;return Math.max(4.5,Math.min(45,n/r+1.8));};}
 /* 1b) no news reader (character) in a reading video — only the news photos / animations */
 if(typeof assignShots==='function'){const _as=assignShots;assignShots=function(arr){if(on()){(arr||scenes).forEach(sc=>{sc.shot='field';sc.cutAt=null;sc.anchorSuper=false;});return;}return _as.apply(this,arguments);};}
 /* 2) drawing */
@@ -8258,16 +8330,18 @@ function fit(c,s,maxW,maxH,big,small,weight,lh){let size=big;for(;size>=small;si
   size=small;const L=lay(c,s,maxW,size,weight);const per=Math.max(1,Math.floor(maxH/(size*lh)));const pages=[];for(let i=0;i<L.length;i+=per)pages.push(L.slice(i,i+per));return{size,pages};}
 const CARD_CACHE=new Map();
 function sentences(s){const out=[];String(s).replace(/[^।!?.]+[।!?.]*["'”’)]*\s*/g,m=>{m=m.trim();if(m)out.push(m);return'';});return out.length?out:[String(s)];}
-function cards(c,s,maxW,maxH,big,small,lh,key){const k=key+'|'+maxW+'|'+maxH+'|'+s;const hit=CARD_CACHE.get(k);if(hit)return hit;
-  const S=sentences(s);let size=big,L=null;
+function cards(c,blocks,maxW,maxH,big,small,lh,key){blocks=[].concat(blocks).filter(Boolean);const k=key+'|'+maxW+'|'+maxH+'|'+blocks.join('\u0001');const hit=CARD_CACHE.get(k);if(hit)return hit;
+  const SB=blocks.map(b=>sentences(b)),S=[].concat(...SB);let size=big,L=null;
   for(;size>=small;size-=2){L=S.map(x=>lay(c,x,maxW,size,700));if(L.every(l=>l.length*size*lh<=maxH))break;}
   if(size<small){size=small;L=S.map(x=>lay(c,x,maxW,size,700));}
-  const per=Math.max(1,Math.floor(maxH/(size*lh)));const pages=[];let cur=[];
-  L.forEach(sl=>{if(sl.length>per){if(cur.length){pages.push(cur);cur=[];}for(let i=0;i<sl.length;i+=per)pages.push(sl.slice(i,i+per));return;}
-    if(cur.length+sl.length>per||(cur.length&&cur.length+sl.length>Math.max(2,Math.ceil(per*.75)))){pages.push(cur);cur=[];}
-    cur=cur.concat(sl);});
-  if(cur.length)pages.push(cur);
-  const r={size,pages:pages.length?pages:[[[]]]};if(CARD_CACHE.size>200)CARD_CACHE.clear();CARD_CACHE.set(k,r);return r;}
+  const per=Math.max(1,Math.floor(maxH/(size*lh)));const pages=[],blk=[];let cur=[],cb=0,li=0;
+  const push=()=>{if(cur.length){pages.push(cur);blk.push(cb);cur=[];}};
+  SB.forEach((ss,b)=>{push();cb=b;ss.forEach(()=>{const sl=L[li++];
+    if(sl.length>per){push();for(let i=0;i<sl.length;i+=per){pages.push(sl.slice(i,i+per));blk.push(b);}return;}
+    if(cur.length+sl.length>per||(cur.length&&cur.length+sl.length>Math.max(2,Math.ceil(per*.75))))push();
+    cur=cur.concat(sl);});});
+  push();
+  const r={size,pages:pages.length?pages:[[[]]],blk:pages.length?blk:[0]};if(CARD_CACHE.size>200)CARD_CACHE.clear();CARD_CACHE.set(k,r);return r;}
 function rrect(c,x,y,w,h,r){c.beginPath();if(c.roundRect)c.roundRect(x,y,w,h,r);else c.rect(x,y,w,h);}
 function draw(T){
   const tt=Math.min(T,Math.max(0,total-.001));const i=sceneAt(tt);const sc=scenes[i];if(!body(sc))return;
@@ -8281,18 +8355,18 @@ function draw(T){
     const y0=top+sh+18,y1=(settings.ticker?tkY:MH)-18;if(y1-y0>170){box={x:34,y:y0,w:MW-68,h:y1-y0};paper=true;}}
   if(!box){const bottom=wide?(settings.ticker?MH-66-22:MH-30):MH-40;const h=wide?Math.round(MH*.34):Math.round(MH*.3);box={x:wide?64:30,y:bottom-h,w:MW-(wide?128:60),h};}
   const pad=paper?28:34,lh=1.42;const chs=scenes.filter(x=>x.isChapter&&!x.special&&!x.headBlock);let ci=0;for(let j=0;j<=i;j++){const x=scenes[j];if(x.isChapter&&!x.special&&!x.headBlock)ci++;}
-  const pill=chs.length>1&&ci?('খবর '+toBn(ci)+'/'+toBn(chs.length)):'',head=wide?String(sc.chapterTitle||'').trim():'';
-  const hs=paper?(MH>1500?38:30):(wide?30:26);const headH=(head||pill)?hs+22:0;
+  const pill0=chs.length>1&&ci?('খবর '+toBn(ci)+'/'+toBn(chs.length)):'',head=wide?String(sc.chapterTitle||'').trim():'';const sum=String(sc.readSum||'').trim();
+  const hs=paper?(MH>1500?38:30):(wide?30:26);const headH=(head||pill0||sum)?hs+22:0;
   const big=paper?(MH>1500?70:54):(wide?56:44),small=paper?(MH>1500?46:36):(wide?38:30);
   /* reading style v2: the story is shown one sentence-card at a time, every word fully readable at once
      (no word-by-word highlight). Lines rise in gently, cards change with a soft fade. */
   const maxW=box.w-pad*2-14,maxH=box.h-pad*2-headH-10;
-  const F=cards(c,s,maxW,maxH,big,small,lh,MW+'x'+MH+(paper?'p':'d'));
+  const F=cards(c,sum?[s,sum]:[s],maxW,maxH,big,small,lh,MW+'x'+MH+(paper?'p':'d'));
   const lens=F.pages.map(p=>Math.max(1,p.reduce((a,l)=>a+l.length,0)));const totalW=lens.reduce((a,b)=>a+b,0)||1;
   const t0=.25,span=Math.max(.4,dur-.45);const f=clamp((t-t0)/span);
   let acc=0,pi=0;for(;pi<F.pages.length-1;pi++){if(f*totalW<acc+lens[pi])break;acc+=lens[pi];}
   const pS=t0+span*acc/totalW,pE=t0+span*(acc+lens[pi])/totalW,tp=Math.max(0,t-pS);
-  const lines=F.pages[pi];
+  const lines=F.pages[pi],pill=F.blk[pi]?'সারসংক্ষেপ':pill0;
   const usedH=lines.length*F.size*lh+headH;const bh=Math.min(box.h,usedH+pad*2+10);const ease=1-Math.pow(1-clamp(t/.45),3);const by=box.y+(paper?(box.h-bh)/2:box.h-bh)+(1-ease)*36;
   // panel
   const appear=clamp(t/.35);c.globalAlpha=appear;
