@@ -4464,17 +4464,25 @@ const cl=s=>String(s||'').replace(/[*#]/g,'').replace(/\s+/g,' ').trim();
 const isHead=s=>typeof isHeadSc==='function'&&isHeadSc(s);
 function key(){const c=scenes.find(s=>!s.special&&!s.isChapter&&!s.headBlock);return cl(c&&c.text).slice(0,60);}
 function tag(s){return '#'+cl(s).replace(/[^ঀ-৿A-Za-z0-9 ]/g,'').trim().split(' ').slice(0,3).join('_');}
+/* Facebook: short on purpose (v2.6) — a hook line with the story's main words, at most one more line, a follow line
+   and 3-5 hashtags. Facebook ranks a post from its first words and a few hashtags; a long caption only gets cut. */
+const CAP_STOP=new Set(['থেকে','জন্য','হয়েছে','করে','করেছে','বলে','এবং','সঙ্গে','নিয়ে','আরও','এখন','শুরু','কিন্তু','হবে','হচ্ছে','দিয়ে','পর্যন্ত','করার','করা','গেল','দিল','নেই','তার','তাঁর','এই','এক','একটি','কোনো','কেন','কী','কি','আজ','আজকের','প্রধান','খবর','বললেন','বলেন','জানাল','জানিয়েছে','দাবি','হলো','হল','পেল','নতুন']);
+function capWords(list,n){const out=[];for(const h of list){for(let w of cl(h).replace(/[‘’'"“”:;,!?।|()\[\]—–-]+/g,' ').split(' ')){
+  if(/^[০-৯0-9]/.test(w)||w.length<3||CAP_STOP.has(w))continue;
+  const st=w.replace(/(?:দের|য়ের|ের|এর|তে|(?<!ী)য়|কে|রা|গুলো|টি|টা)$/,'');if(st.length>=3)w=st;
+  if(!out.includes(w))out.push(w);if(out.length>=n)return out;}}return out;}
+window.TFCapWords=capWords;
 function localCaption(){
   const ch=scenes.filter(s=>s.isChapter&&!s.special&&!isHead(s)).map(s=>cl(s.text)).filter(Boolean);
-  const body=scenes.filter(s=>!s.special&&!s.isChapter&&!s.headBlock).map(s=>cl(s.text));
+  const body=scenes.filter(s=>!s.special&&!s.isChapter&&!s.headBlock).map(s=>cl(s.text)).filter(Boolean);
   const th=settings.th&&settings.th.ai;const main=cl((th&&th.main)||ch[0]||body[0]||'আজকের খবর');
-  const out=['🔴 '+((ch.length>1&&!(th&&th.main))?'এই মুহূর্তের প্রধান খবরগুলো':main)];
-  if(ch.length>1){out.push('');ch.forEach((h,i)=>out.push(['১️⃣','২️⃣','৩️⃣','৪️⃣','৫️⃣','৬️⃣','৭️⃣','৮️⃣'][i]?(['১','২','৩','৪','৫','৬','৭','৮'][i]+'. '+h):'• '+h));}
-  else{const s=body.slice(0,2).join(' ');if(s){out.push('');out.push(shortText(s,220));}}
-  out.push('');out.push('বিস্তারিত দেখুন ভিডিওতে 👆 নিয়মিত খবর পেতে ফেসবুকে '+(settings.brand?settings.brand+' ':'')+'পেজটি ফলো করুন, ইউটিউবে চ্যানেলটি সাবস্ক্রাইব করুন। আপনার মতামত কমেন্টে জানান।');
-  const tags=new Set(['#খবর','#বাংলা_খবর','#BanglaNews']);if(settings.brand)tags.add('#'+cl(settings.brand).replace(/\s+/g,''));
-  ch.slice(0,3).forEach(h=>{const w=h.split(' ').filter(x=>x.length>2)[0];if(w)tags.add('#'+w.replace(/[^ঀ-৿A-Za-z0-9]/g,''));});
-  out.push('');out.push([...tags].filter(t=>t.length>1).join(' '));return out.join('\n');}
+  const out=['🔴 '+shortText(ch.length>1&&!(th&&th.main)?'আজকের প্রধান খবর: '+ch.slice(0,3).join(' | '):main,140)];
+  if(ch.length<=1){const s2=body.find(t=>t&&t!==main&&!main.includes(t.slice(0,30)));if(s2)out.push(shortText(s2,120));}
+  out.push('👉 বিস্তারিত ভিডিওতে। আরও খবর পেতে '+(settings.brand?settings.brand+' ':'')+'পেজটি ফলো করুন।');
+  const tags=capWords(ch.length?ch:[main],2).map(w=>'#'+w.replace(/[^ঀ-৿A-Za-z0-9_]/g,''));
+  if(settings.brand)tags.push('#'+cl(settings.brand).replace(/[^ঀ-৿A-Za-z0-9_]/g,''));
+  tags.push('#বাংলা_খবর','#BanglaNews');
+  out.push([...new Set(tags)].filter(t=>t.length>2).slice(0,5).join(' '));return out.join('\n');}
 /* 🛡️ Facebook caption guard (the same rules as TF FB Reels & Post Maker): sensitive words get a star (হ*ত্যা, নি*হত …)
    and the caption never goes over 2200 characters (Facebook stops at 2500). Only the caption text — the voice, the
    script and the words on the video are never touched. */
@@ -4483,7 +4491,7 @@ const capRe=(()=>{const esc=w=>w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),srt=a=>a.
   const bn=CAP_WORDS.filter(w=>/[ঀ-৿]/.test(w)),en=CAP_WORDS.filter(w=>!/[ঀ-৿]/.test(w));
   return{bn:new RegExp('(?<![\\u0980-\\u09FF])(?:'+srt(bn)+')','g'),en:new RegExp('\\b(?:'+srt(en)+')\\b','gi')};})();
 function capStarWord(w){if(/[ঀ-৿]/.test(w)){let i=1;while(i<w.length){const c=w[i];if(c==='্'){i+=2;continue;}if(/[ঁ-ঃ়া-ৌৗ‌‍]/.test(c)){i++;continue;}break;}if(i>=w.length)i=1;return w.slice(0,i)+'*'+w.slice(i);}return w.length<3?w:w[0]+'*'+w.slice(2);}
-function capMask(s){return String(s||'').normalize('NFC').replace(capRe.bn,capStarWord).replace(capRe.en,capStarWord);}
+function capMask(s){return String(s||'').normalize('NFC').replace(capRe.bn,(m,o,str)=>m==='আইএস'&&/[ঀ-৿]/.test(str[o+m.length]||'')?m:capStarWord(m)).replace(capRe.en,capStarWord);}
 function capLimit(v){let s=String(v==null?'':v).trim();const max=CAP_MAX;if(s.length<=max)return s;let L=s.split('\n');
   const isStory=l=>/^\s*[০-৯0-9]+[.)।]\s/.test(l),isTag=l=>/^\s*#/.test(l)||(l.match(/#\S+/g)||[]).length>=3,len=()=>L.join('\n').length;
   const cut=(l,n)=>{if(l.length<=n)return l;let c=l.slice(0,n);c=c.replace(/\s+\S*$/,'');return c.replace(/[\s,;:—–-]+$/,'')+'…';};
@@ -4493,12 +4501,13 @@ function capLimit(v){let s=String(v==null?'':v).trim();const max=CAP_MAX;if(s.le
   for(const n of [300,200,140]){if(len()<=max)break;L=L.map((l,i)=>i>1&&!isTag(l)?cut(l,n):l);}
   s=L.join('\n').replace(/\n{3,}/g,'\n\n').trim();return s.length<=max?s:cut(s,max-1);}
 function capSafe(s){return capLimit(capMask(s));}
-window.TFCapSafe=capSafe;
+window.TFCapSafe=capSafe;window.TFCapKey=()=>key();
 function caption(){const c=settings.cap;if(c&&c.text&&c.key===key())return capSafe(c.text);return capSafe(localCaption());}
 // AI writes the caption together with the script
 {const _bp=buildScriptPrompt;buildScriptPrompt=function(raw){let p=_bp(raw);
-  p=p.replace('RULES:','RULES:\n- Also write "caption": a ready-to-post Facebook/YouTube caption in Bangla — 1 catchy first line (faithful to the facts, no fake clickbait), then 2-4 short lines with the key facts (one line per story for a bulletin), then one line inviting people to subscribe on YouTube and follow the Facebook page "'+(settings.brand||'')+'" and to give their opinion in the comments, then 5-8 relevant hashtags. The whole caption must stay under 2000 characters (Facebook refuses longer ones). Put it in the JSON as "caption":"..." (use \\n for new lines).');return p;};}
-{const _as=applyScriptObj;applyScriptObj=function(j){const r=_as.apply(this,arguments);try{if(j&&typeof j.caption==='string'&&j.caption.trim()){setTimeout(()=>{settings.cap={text:j.caption.trim(),key:key()};try{save();}catch(e){}capUI();},250);}}catch(e){}return r;};}
+  p=p.replace('RULES:','RULES:\n- Also write "caption": a SHORT Facebook caption in Bangla, at most 4 lines and under 300 characters — line 1: a hook with the story\'s main searchable words (faithful to the facts, no fake clickbait); line 2 (optional): one short fact; line 3: a short line asking people to follow the page "'+(settings.brand||'')+'"; line 4: 3-5 relevant hashtags. Put it in the JSON as "caption":"..." (use \\n for new lines).\n- Also write "yt_title": a YouTube title in Bangla, under 80 characters, the most searched words of the story first, faithful to the facts, no channel name, no emoji; and "yt_tags": 10-15 YouTube search tags, comma separated, Bangla and English (names, places, the event).');return p;};}
+{const _as=applyScriptObj;applyScriptObj=function(j){const r=_as.apply(this,arguments);try{if(j&&typeof j.caption==='string'&&j.caption.trim()){setTimeout(()=>{settings.cap={text:j.caption.trim(),key:key()};try{save();}catch(e){}capUI();},250);}
+    if(j&&(typeof j.yt_title==='string'||j.yt_tags)){setTimeout(()=>{settings.ytAI={title:cl(j.yt_title||''),tags:Array.isArray(j.yt_tags)?j.yt_tags.join(', '):String(j.yt_tags||''),key:key()};settings.ytEdit=null;try{save();}catch(e){}},260);}}catch(e){}return r;};}
 // copy
 async function copyCap(t){t=capSafe(t==null?$('#capText').value:t);
   if(APP&&Android.copyText){try{if(Android.copyText(t))return true;}catch(e){}}try{await navigator.clipboard.writeText(t);return true;}catch(e){}
@@ -4518,6 +4527,7 @@ $('#capNew').onclick=()=>{settings.cap=null;try{save();}catch(e){}$('#capText').
 const say=m=>{const o=$('#capOk');o.textContent=m;o.classList.remove('hidden');clearTimeout(o._t);o._t=setTimeout(()=>o.classList.add('hidden'),4000);};
 $('#capCopy').onclick=async()=>{say(await copyCap()?'✔ ক্যাপশন কপি হয়েছে — পোস্টের লেখার ঘরে পেস্ট করুন।':'কপি হয়নি — লেখাটা চেপে ধরে নিজে কপি করুন।');};
 setInterval(()=>{if(!MOB||D.querySelector('#s-export.on'))capUI();},3000);setTimeout(capUI,800);
+window.TFCaption=caption;window.TFCopy=copyCap;window.TFCapLocal=localCaption;
 if(MOB&&typeof go==='function'){const _go=go;go=function(id,push){_go(id,push);if(id==='export')setTimeout(capUI,40);};}
 /* ---------- phone: copy on save, share with caption ---------- */
 if(MOB){
@@ -7017,7 +7027,7 @@ this.b.push(f);this.n+=N;if(this.n>=4096){this.port.postMessage(this.b);this.b=[
 registerProcessor('tf-cap',TFCap);`;
 async function capModule(){if(!capReady)capReady=actx.audioWorklet.addModule(URL.createObjectURL(new Blob([CAP_SRC],{type:'text/javascript'})));return capReady;}
 function pcm16(list){let n=0;list.forEach(f=>n+=f.length);const o=new Int16Array(n);let p=0;list.forEach(f=>{for(let i=0;i<f.length;i++){let v=f[i];v=v<-1?-1:v>1?1:v;o[p++]=v<0?v*32768:v*32767;}});return new Uint8Array(o.buffer);}
-function fname(){let n='';try{n=window.tfSeoName?window.tfSeoName('mp4'):'';}catch(e){}
+function fname(){let n='';try{n=window.tfVideoMeta&&window.tfSeoName?window.tfSeoName(window.tfVideoMeta(),'mp4'):'';}catch(e){}if(/undefined/.test(n))n='';
   if(!n||n.replace(/\.\w+$/,'').replace(/[\s._-]+/g,'').length<3)n=(settings.brand||'TF-News').replace(/[^\wঀ-৿-]+/g,'-')+'-'+String(settings.aspect||'').replace(':','x')+'-'+new Date().toISOString().slice(0,16).replace(/[:T]/g,'-')+'.mp4';
   if(!/\.mp4$/i.test(n))n=n.replace(/\.\w+$/,'')+'.mp4';return n;}
 
@@ -7180,7 +7190,7 @@ window.tfKeepAlive={begin,end,native};
 .nwlist{background:var(--surf,#fff);border:1px solid var(--bd,#E4DED4);border-radius:16px;overflow:hidden}
 .nwi{display:flex;gap:10px;align-items:center;padding:10px 8px 10px 10px;border-top:1px solid var(--bd,#EEE9E1)}.nwi:first-child{border-top:0}.nwi.sel{background:rgba(229,57,27,.06)}
 .nwi img,.nwi .ph{width:92px;height:62px;border-radius:10px;object-fit:cover;flex-shrink:0;background:#ECE5D5}
-.nwi .t{flex:1;min-width:0}.nwi .t b{display:block;font-size:15px;font-weight:600;line-height:1.4}.nwi .t small{display:block;font-size:12px;color:var(--t2,#67635C);margin-top:3px}.nwi i.new{font-style:normal;color:#E5391B;font-weight:700;margin-right:6px}
+.nwi .t{flex:1;min-width:0}.nwi .t b{display:block;font-size:15px;font-weight:600;line-height:1.4}.nwi .t small{display:block;font-size:12px;color:var(--t2,#67635C);margin-top:3px}.nwi i.why{font-style:normal;color:#B3261E;font-weight:600}.nwi i.new{font-style:normal;color:#E5391B;font-weight:700;margin-right:6px}
 .nwi .eye,.nwi .bk{width:40px;height:40px;border-radius:20px;border:1px solid var(--bd,#E4DED4);background:var(--surf,#fff);flex-shrink:0;font-size:18px;color:var(--t2,#67635C);display:flex;align-items:center;justify-content:center;padding:0}
 .nwi .bk.on{background:#FCE9E4;color:#E5391B;border-color:#FCE9E4;font-weight:700}
 #nwsImg img{width:100%;max-height:300px;object-fit:cover;border-radius:14px;display:block}
@@ -7200,7 +7210,7 @@ const D=document;
 if(typeof NW==='undefined'||!D.getElementById('nwLive'))return;
 const NW_FEED='https://raw.githubusercontent.com/taiful666/TFCRFBPOSTMAKERAIMOBILE/live-news/news.json';
 const NW_SRC={prothomalo:'প্রথম আলো',jamuna:'যমুনা টিভি',kalbela:'কালবেলা',bdnews24:'বিডিনিউজ২৪',jugantor:'যুগান্তর',kalerkantho:'কালের কণ্ঠ',samakal:'সমকাল',somoy:'সময় টিভি',jagonews:'জাগো নিউজ',dailystarbn:'ডেইলি স্টার বাংলা',ittefaq:'ইত্তেফাক',bdpratidin:'বাংলাদেশ প্রতিদিন',rtv:'আরটিভি',channel24:'চ্যানেল ২৪',ekattor:'একাত্তর টিভি',ntv:'এনটিভি',channeli:'চ্যানেল আই',dhakapost:'ঢাকা পোস্ট',banglatribune:'বাংলা ট্রিবিউন',banglanews24:'বাংলানিউজ২৪',risingbd:'রাইজিংবিডি',ajkerpatrika:'আজকের পত্রিকা',deshrupantor:'দেশ রূপান্তর',nayadiganta:'নয়া দিগন্তে',manabzamin:'মানবজমিন',inqilab:'ইনকিলাব',bbcbangla:'বিবিসি বাংলা',dailystar:'দ্য ডেইলি স্টার',google:'গুগল নিউজ'};
-if(!NW.src||NW.src==='all')NW.src='hot';
+if(!NW.src||NW.src==='all'||NW.src==='skip')NW.src='hot';
 NW.items=[];NW.updated=null;NW.shown=40;NW.cur=null;NW.loading=false;NW.view=[];if(!NW.refresh)NW.refresh=10;
 const q=s=>D.querySelector(s);
 const SPIN=()=>q('#nwRefresh');
@@ -7215,12 +7225,60 @@ const HOT=(function(){
   const STOP=new Set(['থেকে','জন্য','হয়েছে','করে','করেছে','বলে','এবং','সঙ্গে','নিয়ে','আরও','এখন','শুরু','কিন্তু','হবে','হচ্ছে','দিয়ে','পর্যন্ত','করার','করা','গেল','দিল','নেই','তার','তাঁর','এই','এক','একটি','কোনো','কেন','কী','কি']);
   const stems=t=>[...new Set(String(t).split(/[^\p{L}\p{M}\p{N}]+/u).filter(w=>w.length>=3&&!STOP.has(w)).map(w=>w.slice(0,4)))];
   const MIXED=new Set(['bbcbangla','google']);
+  /* ---- what to leave out of "সব" and the paper chips (v2.6): the paper's own section in the link first
+     (prothomalo.com/sports/…, channel24bd.tv/lifestyle/…), then the headline. ---- */
+  const SEC={
+    'খেলা':'sports sport cricket football khela khelaa khela-dhula games tp-sports lead-sports worldcup world-cup tennis hockey olympic bpl ipl fifa icc',
+    'বিনোদন':'entertainment binodon glitz showbiz bollywood hollywood dhallywood tollywood cinema movie movies film music celebrity ott tv-media tp-anando-nagar anando-nagar binodon-news walk-of-fame viral-video',
+    'লাইফস্টাইল':'lifestyle life-style life-living jibonjapon jibon-japon fashion beauty recipe recipes food travel tour horoscope rashifal astrology tp-out-of-home health-tips tips kids children shishu',
+    'ধর্ম':'religion islam islamic dharma dhormo quran ramadan',
+    'ফিচার':'feature features fun cartoon math literature sahitya sahitto shilpo-sahitto onnoalo shurid-shomabesh photo photos photocard gallery photo-gallery archive',
+    'প্রযুক্তি/বিজ্ঞাপন':'technology tech information-technology gadget gadgets science-tech corporate corporatecorner corporate-hero corporate-news job jobs jobs-career career chakri'
+  };
+  const SECW=new Map();Object.entries(SEC).forEach(([k,v])=>v.split(' ').forEach(w=>SECW.set(w,k)));
+  function secWhy(link){let p='';try{p=decodeURIComponent(new URL(link).pathname).toLowerCase();}catch(e){p=String(link||'').toLowerCase();}
+    const seg=p.split('/').filter(Boolean);
+    // the first two parts are the section (prothomalo.com/sports/cricket/…); later parts are the story's own slug
+    for(const s of seg.slice(0,3)){if(/^\d+$/.test(s)||/[ঀ-৿]/.test(s))continue;if(SECW.has(s))return SECW.get(s);}
+    // a slug made of English words (channelionline.com/enzo-maresca-…-lead-sports/)
+    const words=seg.join('-').split(/[-_.]+/);
+    for(let i=0;i<words.length;i++){const w=words[i],w2=w+'-'+(words[i+1]||'');
+      if(/^(sports?|cricket|football|bollywood|hollywood|celebrity|lifestyle|horoscope|recipe|religion)$/.test(w))return SECW.get(w)||'খেলা';
+      if(w2==='world-cup'||w2==='walk-of'||w2==='viral-video')return SECW.get(w2==='walk-of'?'walk-of-fame':w2);}
+    return '';}
+  const SPORT2=/বিসিবি|বাফুফে|অনূর্ধ্ব-?\s?[০-৯\d]+|সেঞ্চুরি|হাফসেঞ্চুরি|ধবলধোলাই|হোয়াইটওয়াশ|টাইব্রেকার|গোলরক্ষক|হ্যাটট্রিক|প্রোটিয়া|টাইগারদের|টাইগাররা|নারী ফুটবল|সাফ চ্যাম্পিয়নশিপ|ব্যাডমিন্টন|ভলিবল|আর্চারি|মাঠের লড়াই|টিভিতে আজকের খেলা|টিভিতে যা দেখবেন|মুশফিক|সাকিব(?! খান)|তাসকিন|মুস্তাফিজ|কোহলি|শচীন|বুমরা|গাভাস্কার|ধোনি|বাবর আজম|রিজওয়ান|এমবাপ্পে|হালান্ড|গার্দিওলা|বেতিস|অ্যাতলেতিকো|বার্সা|ঋতুপর্ণা/;
+  /* weaker words: also common outside sport (কোচ = bus, নাঈম = a name), so a real incident in the headline wins */
+  const SPORT3=/(?<![\u0980-\u09FF])(?:কোচ|সিরিজ(?=.*(ম্যাচ|জয়|হার|দল))|টেস্ট ম্যাচ|ইনিংস|রানে|রানের|উইকেটে|গোলে|গোলের|শিরোপা|চ্যাম্পিয়ন|লিগে|ব্যাটে|দাবা(?!ন)|সাঁতার|অ্যাথলেটিকস|বক্সিং|কুস্তি|শ্যুটিং|তামিম|লিটন|মিরাজ|জাকের|নাঈম|নাইম|অধিনায়ক|ক্যাচ|ফিফটি|শতক(?!রা|ের|ে ))/;
+  const ENT2=/অ্যাওয়ার্ড শো|(?<!অধি)নায়ক|নায়িকা|গানের|নতুন গান|অভিনয়|শুটিং|নাটক|সিরিয়াল|প্রেক্ষাগৃহ|মুক্তি পাচ্ছে|মুক্তি পেল|ফ্যামিলি ম্যান|ভাইরাল ভিডিও|পাত্রের খোঁজে|বাজিমাত|কেয়া পায়েল|শাকিব খান|শাহরুখ|সালমান|আমির খান|দীপিকা|প্রিয়াঙ্কা|জয়া আহসান|মিথিলা|তাহসান|মেহজাবীন/;
+  const LIFE=/লক্ষণ|উপকারিতা|উপকার পাবেন|টিপস|ঘরোয়া উপায়|ত্বকের|ত্বকে|চুলের|চুল পড়া|ওজন কমা|ওজন কমাতে|রূপচর্চা|রান্না|রেসিপি|স্বাদের|পিঠা|খাবার খান|খাবারে|ঘুম থেকে উঠে|সুস্থ থাকতে|ভালো থাকতে|যত্ন নিন|(?<!অ)যত্নে|রাশিফল|প্রেমের|সম্পর্কের|বিয়ের আগে|দাম্পত্য|(?:যে|এই|যেসব)\s*[০-৯\d]+\s*(?:টি\s*)?(?:রোগ|খাবার|উপায়|কারণ|অভ্যাস|ভুল|লক্ষণ|জিনিস|কাজ)/;
+  const RELIG=/নবীজি|নবীজির|রাসুল|রাসূল|মহানবী|সুরা|সূরা|কোরআন|কুরআন|হাদিস|নামাজ|রোজা|জুমা|দোয়া|নেক আমল|আমলনামা|সাহাবি|ইসলামের দৃষ্টিতে|পরকাল|জান্নাত|জাহান্নাম|ফজিলত|শাফাআত|তাফসির|ইবাদত|আল্লাহ|কিয়ামত|কিয়ামাহ|(?<![\u0980-\u09FF])হজ(?:ে|ের|যাত্রী)?(?![\u0980-\u09FF])|ওমরাহ|কোরবানির মাসআলা|মাসআলা|পূজা অর্চনা|প্রার্থনার নিয়ম/;
+  const FEAT=/কবিতা|কবি |উপন্যাস|গল্প|সাহিত্য|জোছনা|জ্যোৎস্না|স্নিগ্ধ|প্রকৃতি|কুয়াশায় ঢাকা|ভ্রমণ|ঘুরে আসুন|ঘুরতে|দর্শনীয়|ইতিহাসে আজকের দিন|আজকের দিনে|জন্মদিনে|স্মরণে|ক্যালকুলাস|আবিষ্কার|বিজ্ঞানী|গণিত|ক্যাপচার দ্য|ফটোগ্রাফি|মেলায় জমজমাট|উৎসব|বর্ণাঢ্য|পুরোনো সংখ্যা|আর্কাইভ|Video Gallery|এর সব খবর|সব খবর$|নগর জীবন|গ্যাজেট|:\s*পর্ব\s*[০-৯\d]+|পাঠক জরিপ|বাজারে (?:এনেছে|আনল|এলো|এল)|লঞ্চ|নতুন মডেল|ব্র্যান্ড অ্যাম্বাসেডর|নিয়োগ বিজ্ঞপ্তি|চাকরির খবর|পাড়াশোনার পাশাপাশি|পড়াশোনার পাশাপাশি/;
+  const NOTICE=/(?:বিদ্যুৎ|গ্যাস|পানি) থাকবে না|যেসব এলাকায়|যেসব মার্কেট|মার্কেট ও দোকান বন্ধ|মার্কেট বন্ধ|নামাজের সময়সূচি|সেহরি|ইফতারের সময়|আজকের আবহাওয়া(?!.*(সতর্ক|ঘূর্ণিঝড়|বন্যা))|আজকের মুদ্রা|সোনার দাম|ভরি|টিকিট পাওয়া যাবে/;
+  const hits=(t,list)=>{const f=new Set();list.forEach(r=>{(t.match(new RegExp(r.source,'g'+r.flags.replace('g','')))||[]).forEach(m=>f.add(m));});return f.size;};
+  const INDIA=/(?:^|\.)(?:abplive\.com|anandabazar\.com|eisamay\.com|sangbadpratidin\.in|zeenews\.india\.com|news18\.com|tv9bangla\.com|bartamanpatrika\.com|aajkaal\.in|thewall\.in|kolkata24x7\.in|bengali\.news18\.com|indiatimes\.com|hindustantimes\.com|ndtv\.com)$/i;
+  const host=l=>{try{return new URL(l).hostname.replace(/^www\./,'');}catch(e){return '';}};
+  function why(x){
+    if(INDIA.test(host(x.link))||/ABP|Anandabazar|আনন্দবাজার|Ei ?Samay|News18|TheWall|Indian Express|Inscript|Sangbad Pratidin|Zee|TV9|Bartaman|Aajkaal|Hindustan|Kolkata/i.test(x.srcName||''))return 'পশ্চিমবঙ্গ/ভারতীয় সাইট';
+    if(/T ?Sports|Khela|খেলা|Cricket|Sports/i.test(x.srcName||''))return 'খেলা';
+    const head=x.title,tx=head+' '+(x.desc||'').slice(0,160),hot=HOTW.test(head);
+    const s=secWhy(x.link);
+    if(s==='খেলা'||s==='বিনোদন')return s;               // the paper itself says sports / entertainment
+    if(SPORT.test(head)||SPORT2.test(head)||(SPORT3.test(head)&&!hot))return 'খেলা';
+    if(ENT.test(head)||ENT2.test(head))return hot&&!/(?<!অধি)নায়ক|নায়িকা|অভিনয়|গান/.test(head)?'':'বিনোদন';
+    if(s)return hot?'':s;                                   // lifestyle / religion / feature: only real news stays
+    if(NOTICE.test(head))return 'সেবা/নোটিশ';
+    if(RELIG.test(head)&&!hot)return 'ধর্ম';
+    if(LIFE.test(head)&&!hot)return 'লাইফস্টাইল';
+    if(FEAT.test(head)&&!hot)return 'ফিচার';
+    if(!hot&&!BD.test(head)&&hits(tx,[SPORT,SPORT2,SPORT3])>=2)return 'খেলা';
+    if(!hot&&hits(tx,[ENT,ENT2])>=2)return 'বিনোদন';
+    return '';}
   function enrich(items,now){
     const post=new Map();
     items.forEach((x,i)=>{x._st=stems(x.title);x._st.forEach(s=>{if(!post.has(s))post.set(s,[]);post.get(s).push(i);});});
     items.forEach((x,i)=>{
       const tx=x.title+' '+(x.desc||'').slice(0,160),head=x.title;
-      x.skip=SPORT.test(head)||ENT.test(head)||(SPORT.test(tx)&&!BD.test(head)&&!HOTW.test(head))||ENT.test(tx)&&!HOTW.test(head);
+      x.why=why(x);x.skip=!!x.why;
       const bdHit=BD.test(tx),fgHit=FOREIGN.test(head);
       x.bd=bdHit||(!fgHit&&!MIXED.has(x.src));
       if(fgHit&&!BD.test(head))x.bd=false;
@@ -7240,7 +7298,7 @@ const HOT=(function(){
     for(const x of L){if(out.length>=n)break;const st=new Set(x._st);if(used.some(u=>{let c=0;u.forEach(s=>{if(st.has(s))c++;});return c>=3;}))continue;out.push(x);used.push(st);}
     return out;
   }
-  return{enrich,pick};
+  return{enrich,pick,why};
 })();
 
 async function load(){
@@ -7250,7 +7308,7 @@ async function load(){
     try{const r=await fetch(u,{cache:'no-store'});if(!r.ok)throw new Error('HTTP '+r.status);j=await r.json();}catch(e){if(!NATIVE)throw e;j=JSON.parse(await nget(u));}
     const out=[],seen=new Set();
     Object.entries(j.sources||{}).forEach(([id,s])=>(s.items||[]).forEach(it=>{if(!it||!it.title||!it.link)return;const k=nwKey(it.link);if(seen.has(k))return;seen.add(k);
-      const d=it.date?new Date(it.date):null;out.push({title:String(it.title).replace(/\s+/g,' ').trim(),link:it.link,img:nwFixImg(it.img),desc:String(it.desc||'').replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim(),date:d&&!isNaN(d)?d.getTime():0,src:id,srcName:id==='google'&&it.gsrc?it.gsrc:(NW_SRC[id]||id)});}));
+      const d=it.date?new Date(it.date):null;out.push({title:String(it.title).replace(/\s*\|\s*\d{4,}\s*$/,'').replace(/\s+/g,' ').trim(),link:it.link,img:nwFixImg(it.img),desc:String(it.desc||'').replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim(),date:d&&!isNaN(d)?d.getTime():0,src:id,srcName:id==='google'&&it.gsrc?it.gsrc:(NW_SRC[id]||id)});}));
     out.sort((a,b)=>(b.date||0)-(a.date||0));HOT.enrich(out,j.updated?new Date(j.updated).getTime():Date.now());
     const first=!NW.items.length;const old=new Set(NW.items.map(x=>nwKey(x.link)));
     out.forEach(x=>{x.fresh=!first&&!old.has(nwKey(x.link));});
@@ -7260,14 +7318,17 @@ async function load(){
   NW.loading=false;const s2=SPIN();if(s2)s2.classList.remove('spin');
 }
 function statTxt(){if(!NW.updated)return;const n=NW.items.filter(x=>x.fresh).length;const e=q('#nwStat');if(e)e.innerHTML=`${toBn(NW.items.length)}টি খবর · আপডেট ${nwAgo(NW.updated.getTime())}${n?` · <b style="color:#E5391B">নতুন ${toBn(n)}</b>`:''}<small>প্রতি ${toBn(NW.refresh)} মিনিটে নিজে আপডেট হয়</small>`;}
-function chips(){const cnt={};NW.items.forEach(x=>cnt[x.src]=(cnt[x.src]||0)+1);const ids=Object.keys(NW_SRC).filter(id=>cnt[id]);
-  q('#nwChips').innerHTML=[['hot','🔥 গুরুত্বপূর্ণ'],['all','সব (খেলা-বিনোদন ছাড়া)']].concat(ids.map(id=>[id,NW_SRC[id]])).map(([id,n])=>`<button data-s="${id}" class="${NW.src===id?'on':''}">${esc(n)}</button>`).join('');}
-function filtered(){const s=(q('#nwQ').value||'').trim().toLowerCase();if(NW.src==='hot'&&!s)return HOT.pick(NW.items,80,()=>false);return NW.items.filter(x=>!x.skip&&(NW.src==='all'||NW.src==='hot'||x.src===NW.src)&&(!s||x.title.toLowerCase().includes(s)||x.desc.toLowerCase().includes(s)));}
+function chips(){const cnt={};let nSkip=0;NW.items.forEach(x=>{if(x.skip){nSkip++;return;}cnt[x.src]=(cnt[x.src]||0)+1;});const ids=Object.keys(NW_SRC).filter(id=>cnt[id]);
+  // "বাদ পড়া": sports, entertainment, lifestyle, religion, features — kept out of every other list, shown here to check
+  q('#nwChips').innerHTML=[['hot','🔥 গুরুত্বপূর্ণ'],['all','সব (খেলা-বিনোদন ছাড়া)']].concat(ids.map(id=>[id,NW_SRC[id]])).concat(nSkip?[['skip','🚫 বাদ পড়া '+toBn(nSkip)+'টি']]:[]).map(([id,n])=>`<button data-s="${id}" class="${NW.src===id?'on':''}">${esc(n)}</button>`).join('');}
+function filtered(){const s=(q('#nwQ').value||'').trim().toLowerCase();if(NW.src==='hot'&&!s)return HOT.pick(NW.items,80,()=>false);
+  if(NW.src==='skip')return NW.items.filter(x=>x.skip&&(!s||x.title.toLowerCase().includes(s)||x.desc.toLowerCase().includes(s)));
+  return NW.items.filter(x=>!x.skip&&(NW.src==='all'||NW.src==='hot'||x.src===NW.src)&&(!s||x.title.toLowerCase().includes(s)||x.desc.toLowerCase().includes(s)));}
 const pos=link=>{const k=nwKey(link);return NW.basket.findIndex(b=>nwKey(b.link)===k)+1;};
 function render(){
   statTxt();const L=filtered();const box=q('#nwList');
   if(!L.length){box.innerHTML=`<p class="hint" style="text-align:center;margin:40px 12px">${NW.items.length?'এই খোঁজে কোনো খবর নেই':'খবর লোড হচ্ছে…'}</p>`;q('#nwMore').classList.add('hidden');NW.view=[];return;}
-  box.innerHTML=L.slice(0,NW.shown).map((x,i)=>{const on=nwInBasket(x.link);return `<div class="nwi${on?' sel':''}" data-i="${i}">${x.img?`<img loading="lazy" src="${esc(nwProx(x.img,240))}" data-raw="${esc(x.img)}" onerror="if(this.dataset.raw&&this.src!==this.dataset.raw){this.src=this.dataset.raw;this.dataset.raw=''}else{this.replaceWith(Object.assign(document.createElement('span'),{className:'ph'}))}">`:'<span class="ph"></span>'}<div class="t"><b>${esc(x.title)}</b><small>${x.fresh?'<i class="new">নতুন</i>':''}${esc(x.srcName)} · ${nwAgo(x.date)}</small></div><button class="eye" type="button" aria-label="বিস্তারিত দেখুন">👁</button><button class="bk${on?' on':''}" type="button" aria-label="বাছাই করুন">${on?toBn(pos(x.link)):'＋'}</button></div>`;}).join('');
+  box.innerHTML=L.slice(0,NW.shown).map((x,i)=>{const on=nwInBasket(x.link);return `<div class="nwi${on?' sel':''}" data-i="${i}">${x.img?`<img loading="lazy" src="${esc(nwProx(x.img,240))}" data-raw="${esc(x.img)}" onerror="if(this.dataset.raw&&this.src!==this.dataset.raw){this.src=this.dataset.raw;this.dataset.raw=''}else{this.replaceWith(Object.assign(document.createElement('span'),{className:'ph'}))}">`:'<span class="ph"></span>'}<div class="t"><b>${esc(x.title)}</b><small>${x.fresh?'<i class="new">নতুন</i>':''}${esc(x.srcName)} · ${nwAgo(x.date)}${NW.src==='skip'&&x.why?` · <i class="why">${esc(x.why)}</i>`:''}</small></div><button class="eye" type="button" aria-label="বিস্তারিত দেখুন">👁</button><button class="bk${on?' on':''}" type="button" aria-label="বাছাই করুন">${on?toBn(pos(x.link)):'＋'}</button></div>`;}).join('');
   q('#nwMore').classList.toggle('hidden',L.length<=NW.shown);NW.view=L.slice(0,L.length);
 }
 function toggle(it){
@@ -7304,5 +7365,210 @@ setTimeout(load,800);
 })();
 </script>
 
+<style id="tf26css">
+/* ===== v2.6: after the video is made — save video / thumbnail, YouTube + Facebook ===== */
+#saveOv{overflow-y:auto;justify-content:flex-start}
+#saveOv>:first-child{margin-top:auto}#saveOv>:last-child{margin-bottom:auto}
+#saveDone{width:min(380px,92vw)!important}
+#tfPost{display:flex;flex-direction:column;gap:12px;width:100%}
+#tfPost .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#tfPost .pbtn{border:0;border-radius:14px;min-height:52px;padding:10px 12px;font:inherit;font-size:15px;font-weight:700;color:#fff;background:#2A2D35;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;line-height:1.25;cursor:pointer;text-align:center}
+#tfPost .pbtn small{display:block;font-weight:500;font-size:12px;opacity:.8}
+#tfPost .pbtn:active{transform:scale(.98)}
+#tfPost .pbtn.ok{background:#1E4D2B}
+#tfPost .card{background:#1B1D23;border:1px solid #2C2F38;border-radius:18px;padding:14px;display:flex;flex-direction:column;gap:10px}
+#tfPost .card h4{margin:0;font-size:15px;font-weight:700;display:flex;align-items:center;gap:8px}
+#tfPost .card h4 .dot{width:24px;height:24px;border-radius:7px;display:inline-flex;align-items:center;justify-content:center;font-size:13px;color:#fff}
+#tfPost .yt .dot{background:#FF0033}#tfPost .fb .dot{background:#1877F2}
+#tfPost .go{min-height:56px;font-size:16px}
+#tfPost .yt .go{background:#FF0033}#tfPost .fb .go{background:#1877F2}
+#tfPost .mini{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+#tfPost .fb .mini{grid-template-columns:1fr}
+#tfPost .mini button{border:1px solid #3A3E49;background:transparent;color:#fff;border-radius:12px;min-height:44px;font:inherit;font-size:13.5px;font-weight:600;cursor:pointer}
+#tfPost details summary{cursor:pointer;font-size:13.5px;opacity:.8;padding:4px 0;list-style:none}
+#tfPost details summary::before{content:'✎ '}
+#tfPost details[open] summary{opacity:1}
+#tfPost label{display:block;font-size:12.5px;opacity:.75;margin:8px 0 4px}
+#tfPost input,#tfPost textarea{width:100%;box-sizing:border-box;background:#111216;color:#fff;border:1px solid #3A3E49;border-radius:10px;padding:10px;font:inherit;font-size:14px;line-height:1.5}
+#tfPost textarea{resize:vertical}
+#tfPost .cnt{font-size:11.5px;opacity:.6;text-align:right;margin-top:2px}
+#tfPost .msg{font-size:13.5px;text-align:center;color:#9BE3B0}#tfPost .msg:empty{display:none}
+#tfPost .hint2{font-size:12.5px;opacity:.65;line-height:1.5;margin:0}
+#saveDone #shareBtn{background:#2A2D35!important;color:#fff!important}
+/* the same YouTube box on the export screen */
+#tfYtBox .capbox textarea,#tfYtBox .capbox input{width:100%;box-sizing:border-box}
+#tfYtBox .capbox textarea{min-height:120px}#tfYtBox #exYtG{min-height:70px}
+#tfYtBox .caprow{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+#tfYtBox .capb{min-height:44px;border-radius:22px;border:1px solid #ECE7DF;background:#fff;color:#17171A;font-size:15px;font-weight:600;font-family:inherit;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;padding:0 12px}
+#tfYtBox .capb.pri{background:#FF0033;border-color:#FF0033;color:#fff}
+#tfYtBox .capok{margin-top:8px;font-size:13.5px;color:#1E7A3C}
+#tfYtBox label{display:block;font-size:13px;color:var(--t2,#67635C);margin:8px 0 4px}
+#tfYtBox input{border:1px solid var(--bd,#E2DED6);border-radius:10px;padding:10px;font:inherit;font-size:14px;background:transparent;color:inherit}
+</style>
+<script id="tf26">/* ===================================================================
+   TF News Studio v2.6 — after the video is made:
+   • 📥 save the video (one more copy in Download) and 🖼 save the thumbnail to the gallery
+   • ▶ YouTube: title + description + tags made ready; one press copies them and opens YouTube
+   • f Facebook: a short caption (hook + hashtags); one press copies it and opens Facebook
+   Everything can also be copied by hand, and edited.
+   =================================================================== */
+(function TF26(){
+if(typeof LIVE!=='undefined'&&LIVE)return;
+const D=document,MOB=!!D.getElementById('s-home'),A=window.Android,APP=!!(A&&A.saveBegin);
+if(!MOB)return;
+const $1=s=>D.querySelector(s);
+const cl=s=>String(s||'').replace(/[*#]/g,'').replace(/\s+/g,' ').trim();
+const KEY=()=>{try{return window.TFCapKey?window.TFCapKey():'';}catch(e){return '';}};
+const brand=()=>cl(settings.brand||'');
+const vert=()=>settings.aspect==='9:16';
+const short=(s,n)=>typeof shortText==='function'?shortText(s,n):String(s).slice(0,n);
+function parts(){
+  const isHead=s=>typeof isHeadSc==='function'&&isHeadSc(s);
+  const ch=scenes.filter(s=>s.isChapter&&!s.special&&!isHead(s)).map(s=>cl(s.text)).filter(Boolean);
+  const body=scenes.filter(s=>!s.special&&!s.isChapter&&!s.headBlock).map(s=>cl(s.text)).filter(Boolean);
+  const th=settings.th&&settings.th.ai;const ai=settings.ytAI&&settings.ytAI.key===KEY()?settings.ytAI:null;
+  const main=cl((ai&&ai.title)||(th&&th.main)||ch[0]||body[0]||'আজকের খবর');
+  return{ch,body,main,ai};}
+const words=(list,n)=>{try{return window.TFCapWords(list,n);}catch(e){return [];}};
+/* ---------- YouTube: title (≤100), description, tags (≤500) ---------- */
+function ytAuto(){
+  const{ch,body,main,ai}=parts(),b=brand(),many=ch.length>1;
+  // the title: the story's own words first, channel name at the end (fits YouTube's 100 characters)
+  let core=many&&!(ai&&ai.title)?short(ch.slice(0,2).join(' | '),80):short(main,85);
+  const tail=b?' | '+b:'';let title=core+tail;
+  if(vert()&&title.length+8<=100)title+=' #shorts';
+  if(title.length>100)title=short(core,100-tail.length)+tail;
+  const kw=words(many?ch:[main],4);
+  const hs=[...new Set([...kw.slice(0,2).map(w=>'#'+w.replace(/[^ঀ-৿A-Za-z0-9_]/g,'')),'#বাংলা_খবর',vert()?'#shorts':'#BanglaNews'])].filter(t=>t.length>2).slice(0,4);
+  const d=[short(main,200),''];
+  if(many){d.push('📌 এই ভিডিওতে:');ch.slice(0,10).forEach((h,i)=>d.push(toBn(i+1)+'. '+short(h,110)));}
+  else{const s2=body.filter(t=>t!==main).slice(0,2).join(' ');if(s2)d.push(short(s2,320));}
+  d.push('');
+  d.push('🔔 নিয়মিত খবর পেতে '+(b?b+' ':'')+'চ্যানেলটি সাবস্ক্রাইব করুন, বেল আইকনটি চাপুন।');
+  d.push('👍 ভিডিওটি ভালো লাগলে লাইক ও শেয়ার করুন। আপনার মতামত কমেন্টে জানান।');
+  d.push('');d.push(hs.join(' '));
+  let tags=[];if(ai&&ai.tags)tags=ai.tags.split(/\s*,\s*/);
+  tags=tags.concat(kw,many?ch.slice(0,3).map(h=>short(h,40)):[short(main,40)],b?[b,/news$/i.test(b)?b+' বাংলা':b+' News']:[],['বাংলা খবর','আজকের খবর','সর্বশেষ খবর','Bangla News','Bangladesh News','latest news bangla']);
+  const seen=new Set(),T=[];let len=0;
+  for(let t of tags){t=cl(t).replace(/[<>,"]/g,'').replace(/…$/,'');if(!t||t.length<2||seen.has(t.toLowerCase()))continue;if(len+t.length+2>480)break;seen.add(t.toLowerCase());T.push(t);len+=t.length+2;}
+  return{title,desc:d.join('\n').slice(0,4900),tags:T.join(', ')};}
+function yt(){const e=settings.ytEdit;const a=ytAuto();if(e&&e.key===KEY())return{title:e.title!=null?e.title:a.title,desc:e.desc!=null?e.desc:a.desc,tags:e.tags!=null?e.tags:a.tags};return a;}
+function ytSet(k,v){const e=(settings.ytEdit&&settings.ytEdit.key===KEY())?settings.ytEdit:{key:KEY()};e[k]=v;settings.ytEdit=e;try{save();}catch(er){}}
+// the file name and the details inside the MP4 use the same title / tags
+window.tfYT=()=>{try{const y=yt();return{title:y.title.replace(/\s*#shorts\s*$/,'').replace(new RegExp('\\s*\\|\\s*'+brand().replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'\\s*$'),''),desc:y.desc,tags:y.tags};}catch(e){return{};}};
+/* ---------- Facebook ---------- */
+const fb=()=>{try{return window.TFCaption();}catch(e){return '';}};
+function fbSet(v){settings.cap={text:v,key:KEY()};try{save();}catch(e){}}
+/* ---------- copy ---------- */
+async function copy(t){
+  if(APP&&A.copyText){try{if(A.copyText(t))return true;}catch(e){}}
+  try{await navigator.clipboard.writeText(t);return true;}catch(e){}
+  const ta=D.createElement('textarea');ta.value=t;ta.style.cssText='position:fixed;left:-9999px';D.body.appendChild(ta);ta.select();let ok=false;try{ok=D.execCommand('copy');}catch(e){}ta.remove();return ok;}
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+/* ---------- thumbnail picture ---------- */
+function thumbBlob(){return new Promise(res=>{try{
+  const[aw,ah]=(typeof ASPECTS!=='undefined'&&ASPECTS[settings.aspect])||[16,9];const land=aw>=ah;const w=land?1280:720,h=Math.round(w*ah/aw);
+  const c=D.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');
+  if(window.tfThDraw)window.tfThDraw(g,w,h);else if(typeof drawThumb==='function')drawThumb(g,w,h);else return res(null);
+  // YouTube takes a thumbnail up to 2 MB
+  const go=q=>c.toBlob(b=>{if(b&&b.size>1.9*1024*1024&&q>.6)return go(q-.08);res(b);},'image/jpeg',q);go(.92);}catch(e){console.warn('tf26 thumb',e);res(null);}});}
+const b64=b=>new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(String(fr.result).split(',')[1]||'');fr.onerror=()=>r('');fr.readAsDataURL(b);});
+function thumbName(){let n='';try{n=window.tfVideoMeta&&window.tfSeoName?window.tfSeoName(window.tfVideoMeta(),'jpg'):'';}catch(e){}if(/^\.|undefined/.test(n))n='';
+  if(!n)n=(brand()||'TF-News').replace(/[^\wঀ-৿-]+/g,'-')+'-thumbnail.jpg';return n.replace(/\.jpg$/,'')+' - thumbnail.jpg';}
+/* ---------- the panel ---------- */
+const YT_PK='com.google.android.youtube,com.google.android.apps.youtube.creator';
+const FB_PK='com.facebook.katana,com.facebook.pages.app,com.facebook.lite';
+function build(){
+  const done=$1('#saveDone');if(!done||$1('#tfPost'))return;
+  const p=D.createElement('div');p.id='tfPost';p.className='hidden';
+  p.innerHTML=`
+  <div class="two"><button class="pbtn" id="tpVid" type="button">📥 ভিডিও সেভ<small>ফোনে</small></button><button class="pbtn" id="tpTh" type="button">🖼 থাম্বনেইল সেভ<small>ছবি আলাদা</small></button></div>
+  <div class="msg" id="tpMsg"></div>
+  <div class="card yt"><h4><span class="dot">▶</span>YouTube</h4>
+    <button class="pbtn go" id="tpYt" type="button">YouTube-এ দিন<small>টাইটেল, বিবরণ ও ট্যাগ কপি হবে</small></button>
+    <div class="mini"><button type="button" data-c="title">টাইটেল কপি</button><button type="button" data-c="desc">বিবরণ কপি</button><button type="button" data-c="tags">ট্যাগ কপি</button></div>
+    <details><summary>YouTube-এর লেখা দেখুন / বদলান</summary>
+      <label for="tpYtT">টাইটেল</label><input id="tpYtT" maxlength="100"><div class="cnt" id="tpYtTc"></div>
+      <label for="tpYtD">বিবরণ (ডেসক্রিপশন)</label><textarea id="tpYtD" rows="7"></textarea>
+      <label for="tpYtG">ট্যাগ (কমা দিয়ে)</label><textarea id="tpYtG" rows="3"></textarea><div class="cnt" id="tpYtGc"></div>
+      <button class="pbtn" id="tpYtR" type="button" style="width:100%;min-height:42px;font-size:13.5px;margin-top:8px">↻ খবর থেকে আবার বানান</button>
+    </details>
+    <p class="hint2">YouTube খুললে বিবরণ ঘরে পেস্ট করুন। Gboard-এর ক্লিপবোর্ডে টাইটেল আর ট্যাগও থাকবে — না থাকলে ওপরের বাটনে আলাদা কপি করুন।</p>
+  </div>
+  <div class="card fb"><h4><span class="dot">f</span>Facebook</h4>
+    <button class="pbtn go" id="tpFb" type="button">Facebook-এ দিন<small>ছোট ক্যাপশন কপি হবে</small></button>
+    <div class="mini"><button type="button" data-c="fb">ক্যাপশন কপি</button></div>
+    <details><summary>ক্যাপশন দেখুন / বদলান</summary><textarea id="tpFbT" rows="5"></textarea><div class="cnt" id="tpFbTc"></div></details>
+  </div>`;
+  done.insertBefore(p,done.firstChild);
+  const msg=t=>{const m=$1('#tpMsg');m.textContent=t;clearTimeout(m._t);m._t=setTimeout(()=>m.textContent='',6000);};
+  const fill=()=>{const y=yt();if(D.activeElement!==$1('#tpYtT'))$1('#tpYtT').value=y.title;if(D.activeElement!==$1('#tpYtD'))$1('#tpYtD').value=y.desc;if(D.activeElement!==$1('#tpYtG'))$1('#tpYtG').value=y.tags;
+    if(D.activeElement!==$1('#tpFbT'))$1('#tpFbT').value=fb();counts();};
+  const counts=()=>{$1('#tpYtTc').textContent=toBn($1('#tpYtT').value.length)+'/১০০';$1('#tpYtGc').textContent=toBn($1('#tpYtG').value.length)+'/৫০০';$1('#tpFbTc').textContent=toBn($1('#tpFbT').value.length)+' অক্ষর';};
+  $1('#tpYtT').oninput=e=>{ytSet('title',e.target.value);counts();};
+  $1('#tpYtD').oninput=e=>ytSet('desc',e.target.value);
+  $1('#tpYtG').oninput=e=>{ytSet('tags',e.target.value);counts();};
+  $1('#tpYtR').onclick=()=>{settings.ytEdit=null;try{save();}catch(e){}fill();msg('✔ খবর থেকে নতুন করে বানানো হলো');};
+  $1('#tpFbT').oninput=e=>{fbSet(e.target.value);counts();};
+  // copy by hand
+  p.querySelectorAll('.mini button').forEach(b=>b.onclick=async()=>{const y=yt();const c=b.dataset.c;
+    const t=c==='fb'?fb():c==='title'?y.title:c==='desc'?y.desc:y.tags;
+    msg(await copy(t)?'✔ '+b.textContent.replace(' কপি','')+' কপি হয়েছে':'কপি হয়নি — লেখাটা চেপে ধরে কপি করুন');});
+  // save the video: it is already in the gallery; one more copy goes to Download
+  $1('#tpVid').onclick=()=>{const b=$1('#tpVid');
+    if(!(APP&&A.saveVideoCopy)){msg('ভিডিও গ্যালারি › Movies › TF News Studio-তে সেভ আছে');return;}
+    let r='fail';try{r=A.saveVideoCopy();}catch(e){r='fail: '+e.message;}
+    if(r==='ok'){b.classList.add('ok');b.innerHTML='✔ ভিডিও সেভ হয়েছে<small>গ্যালারি › Movies আর Download › TF News Studio</small>';}
+    else msg('ভিডিও সেভ করা যায়নি: '+String(r).replace(/^fail:?\s*/,''));};
+  // save the thumbnail as its own picture
+  $1('#tpTh').onclick=async()=>{const b=$1('#tpTh');b.disabled=true;const old=b.innerHTML;b.innerHTML='সেভ হচ্ছে…';
+    try{const bl=await thumbBlob();if(!bl)throw new Error('থাম্বনেইল বানানো যায়নি');
+      if(APP&&A.saveImageB64){const r=A.saveImageB64(thumbName(),'image/jpeg',await b64(bl));if(r!=='ok')throw new Error(String(r).replace(/^fail:?\s*/,''));}
+      else{const a=D.createElement('a');a.href=URL.createObjectURL(bl);a.download=thumbName();D.body.appendChild(a);a.click();a.remove();}
+      b.classList.add('ok');b.innerHTML='✔ থাম্বনেইল সেভ হয়েছে<small>গ্যালারি › Pictures › TF News Studio</small>';}
+    catch(e){b.innerHTML=old;msg('থাম্বনেইল সেভ হয়নি: '+e.message);}b.disabled=false;};
+  // YouTube: tags, then title, then the description last (the one that is pasted first); then open YouTube with the video
+  $1('#tpYt').onclick=async()=>{const y=yt();await copy(y.tags);await wait(350);await copy(y.title);await wait(350);const ok=await copy(y.desc);
+    msg(ok?'✔ YouTube-এর লেখা কপি হয়েছে — বিবরণ ঘরে পেস্ট করুন':'কপি হয়নি — নিচের বাটনে আলাদা কপি করুন');
+    try{if(A.shareTo)A.shareTo(YT_PK,'video',y.title,y.desc);else A.share();}catch(e){}};
+  // Facebook: the short caption; Facebook drops shared text, so the caption waits in the clipboard
+  $1('#tpFb').onclick=async()=>{const c=fb();const ok=await copy(c);msg(ok?'✔ ক্যাপশন কপি হয়েছে — Facebook-এ লেখার ঘরে পেস্ট করুন':'কপি হয়নি');
+    try{if(A.shareTo)A.shareTo(FB_PK,'video','',c);else A.shareWithText?A.shareWithText(c):A.share();}catch(e){}};
+  const sb=$1('#shareBtn');if(sb){sb.dataset.tf26=1;}
+  // show the panel only after a video (not after saving a picture or a file)
+  const sync=()=>{if(done.classList.contains('hidden'))return;
+    const isVid=/ভিডিও/.test(($1('#saveTxt')||{}).textContent||'')&&!/যায়নি/.test(($1('#saveTxt')||{}).textContent||'');
+    let has=true;try{if(APP&&A.hasLast)has=A.hasLast();}catch(e){}
+    const on=isVid&&has;p.classList.toggle('hidden',!on);
+    const cap=$1('#saveCap');if(cap)cap.style.display=on?'none':'';
+    if(sb&&on)sb.innerHTML='📤 অন্য অ্যাপে শেয়ার';
+    if(on){fill();$1('#tpVid').classList.remove('ok');$1('#tpVid').innerHTML='📥 ভিডিও সেভ<small>ফোনে</small>';$1('#tpTh').classList.remove('ok');$1('#tpTh').innerHTML='🖼 থাম্বনেইল সেভ<small>ছবি আলাদা</small>';$1('#saveOv').scrollTop=0;}};
+  new MutationObserver(()=>setTimeout(sync,30)).observe(done,{attributes:true,attributeFilter:['class']});
+  new MutationObserver(()=>setTimeout(sync,30)).observe($1('#saveTxt'),{childList:true,characterData:true,subtree:true});
+}
+/* ---------- the same YouTube text on the export screen, ready before the video is made ---------- */
+function exportBox(){
+  const cap=$1('#tfCap');if(!cap||$1('#tfYtBox'))return;
+  const box=D.createElement('div');box.id='tfYtBox';
+  box.innerHTML=`<h2 class="sec">YouTube-এর টাইটেল, বিবরণ ও ট্যাগ</h2><div class="group"><div class="row col capbox">
+   <label for="exYtT">টাইটেল</label><input id="exYtT" maxlength="100">
+   <label for="exYtD">বিবরণ</label><textarea id="exYtD" rows="6"></textarea>
+   <label for="exYtG">ট্যাগ</label><textarea id="exYtG" rows="2"></textarea>
+   <div class="caprow"><button class="capb pri" id="exYtC" type="button">📋 সব কপি</button><button class="capb" id="exYtR" type="button">↻ খবর থেকে নতুন</button></div>
+   <div class="capok hidden" id="exYtOk"></div></div></div>
+   <p class="hint">ভিডিও তৈরি হলে "YouTube-এ দিন" চাপলে এগুলো নিজে থেকে কপি হবে। ওপরের ক্যাপশনটা Facebook-এর জন্য — ছোট রাখা হয়েছে।</p>`;
+  cap.after(box);
+  const fill=()=>{const y=yt();[['#exYtT','title'],['#exYtD','desc'],['#exYtG','tags']].forEach(([s,k])=>{const e=$1(s);if(D.activeElement!==e)e.value=y[k];});};
+  $1('#exYtT').oninput=e=>ytSet('title',e.target.value);$1('#exYtD').oninput=e=>ytSet('desc',e.target.value);$1('#exYtG').oninput=e=>ytSet('tags',e.target.value);
+  $1('#exYtR').onclick=()=>{settings.ytEdit=null;try{save();}catch(e){}fill();};
+  $1('#exYtC').onclick=async()=>{const y=yt();await copy(y.tags);await wait(300);await copy(y.title);await wait(300);const ok=await copy(y.desc);
+    const o=$1('#exYtOk');o.textContent=ok?'✔ কপি হয়েছে — বিবরণ এখন ক্লিপবোর্ডে, টাইটেল আর ট্যাগ Gboard-এর ক্লিপবোর্ড ইতিহাসে':'কপি হয়নি';o.classList.remove('hidden');clearTimeout(o._t);o._t=setTimeout(()=>o.classList.add('hidden'),5000);};
+  setInterval(()=>{if(D.querySelector('#s-export.on'))fill();},3000);setTimeout(fill,900);
+  if(typeof go==='function'){const _go=go;go=function(id,push){_go(id,push);if(id==='export')setTimeout(fill,60);};}
+}
+try{build();}catch(e){console.warn('tf26 panel',e);}
+try{exportBox();}catch(e){console.warn('tf26 export',e);}
+})();
+</script><!--/tf26-->
 </body>
 </html>

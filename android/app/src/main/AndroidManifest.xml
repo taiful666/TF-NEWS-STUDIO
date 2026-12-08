@@ -13,6 +13,12 @@
 
     <queries>
         <package android:name="com.google.android.apps.bard" />
+        <!-- the "YouTube-এ দিন" / "Facebook-এ দিন" buttons after a video is made -->
+        <package android:name="com.google.android.youtube" />
+        <package android:name="com.google.android.apps.youtube.creator" />
+        <package android:name="com.facebook.katana" />
+        <package android:name="com.facebook.pages.app" />
+        <package android:name="com.facebook.lite" />
     </queries>
 
     <application

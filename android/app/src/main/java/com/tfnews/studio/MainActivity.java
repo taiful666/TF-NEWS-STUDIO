@@ -66,6 +66,7 @@ public class MainActivity extends Activity {
     private static String tmpName = "file";
     static String tmpMime = "application/octet-stream";
     static Uri lastUri;
+    static Uri lastThumbUri;
 
     static boolean exportRunning() {
         return TFEncoder.busy() || TFWorkService.inst != null;
@@ -509,6 +510,99 @@ public class MainActivity extends Activity {
                 } catch (Exception e) {
                     toast("শেয়ার করা যায়নি");
                 }
+            });
+        }
+
+        /* ---------- after the video is made: save copies, share to one app ---------- */
+
+        /** Saves a picture (the thumbnail) to Pictures › TF News Studio. The finished video stays the one that
+         *  "শেয়ার" sends: this never touches lastUri. Returns "ok" or "fail: …". */
+        @JavascriptInterface
+        public String saveImageB64(String name, String mime, String b64) {
+            File f = null;
+            try {
+                byte[] data = Base64.decode(b64, Base64.DEFAULT);
+                f = new File(app.getCacheDir(), "thumb.tmp");
+                try (FileOutputStream o = new FileOutputStream(f, false)) { o.write(data); }
+                Uri u = publishFile(f, name, mime == null || mime.isEmpty() ? "image/jpeg" : mime);
+                if (u == null) return "fail";
+                lastThumbUri = u;
+                return "ok";
+            } catch (Throwable e) {
+                return "fail: " + e.getMessage();
+            } finally {
+                if (f != null) f.delete();
+            }
+        }
+
+        /** true while a finished video can be shared / saved again */
+        @JavascriptInterface
+        public boolean hasLast() {
+            return lastUri != null && tmpMime != null && tmpMime.startsWith("video/");
+        }
+
+        /** The video is already in Movies › TF News Studio; this puts one more copy in Download › TF News Studio
+         *  (easy to find in the file manager / to send from a computer). Returns "ok" or "fail: …". */
+        @JavascriptInterface
+        public String saveVideoCopy() {
+            if (!hasLast()) return "fail: ভিডিও পাওয়া যায়নি";
+            try {
+                String name = "TF-News-video.mp4";
+                try (android.database.Cursor c = app.getContentResolver().query(lastUri,
+                        new String[]{MediaStore.MediaColumns.DISPLAY_NAME}, null, null, null)) {
+                    if (c != null && c.moveToFirst() && c.getString(0) != null) name = c.getString(0);
+                } catch (Throwable e) { }
+                ContentValues cv = new ContentValues();
+                cv.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
+                cv.put(MediaStore.MediaColumns.MIME_TYPE, tmpMime);
+                cv.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/TF News Studio");
+                Uri u = app.getContentResolver().insert(MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), cv);
+                if (u == null) return "fail";
+                try (InputStream in = app.getContentResolver().openInputStream(lastUri);
+                     OutputStream out = app.getContentResolver().openOutputStream(u)) {
+                    byte[] buf = new byte[65536];
+                    int n;
+                    while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                }
+                return "ok";
+            } catch (Throwable e) {
+                return "fail: " + e.getMessage();
+            }
+        }
+
+        @JavascriptInterface
+        public boolean hasApp(String pkg) {
+            try { app.getPackageManager().getPackageInfo(pkg, 0); return true; } catch (Throwable e) { return false; }
+        }
+
+        /** Sends the finished video (what="video") or the saved thumbnail (what="thumb") straight to one app.
+         *  pkgs: app packages to try in order, comma separated; when none is installed the normal share list opens.
+         *  The caption is copied by the page first (Facebook ignores text that comes with a share). */
+        @JavascriptInterface
+        public void shareTo(final String pkgs, final String what, final String subject, final String text) {
+            ui(() -> {
+                boolean thumb = "thumb".equals(what);
+                Uri u = thumb ? lastThumbUri : lastUri;
+                if (u == null) { toast(thumb ? "আগে থাম্বনেইল সেভ করুন" : "ভিডিও পাওয়া যায়নি"); return; }
+                Intent i = new Intent(Intent.ACTION_SEND);
+                i.setType(thumb ? "image/jpeg" : tmpMime);
+                i.putExtra(Intent.EXTRA_STREAM, u);
+                if (subject != null && subject.length() > 0) {
+                    i.putExtra(Intent.EXTRA_SUBJECT, subject);
+                    i.putExtra(Intent.EXTRA_TITLE, subject);
+                }
+                if (text != null && text.length() > 0) i.putExtra(Intent.EXTRA_TEXT, text);
+                i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                if (pkgs != null) {
+                    for (String p : pkgs.split(",")) {
+                        p = p.trim();
+                        if (p.isEmpty() || !hasApp(p)) continue;
+                        Intent t = new Intent(i);
+                        t.setPackage(p);
+                        try { launch(t); return; } catch (Exception e) { }
+                    }
+                }
+                try { launch(Intent.createChooser(i, "শেয়ার করুন (ক্যাপশন কপি করা আছে)")); } catch (Exception e) { toast("শেয়ার করা যায়নি"); }
             });
         }
 
