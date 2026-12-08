@@ -3919,8 +3919,11 @@ const voiceCraftService=(function(){
     const h={'Authorization':'Bearer '+k,'Accept':accept||'application/json'};if(body)h['Content-Type']='application/json';
     return native()?nativeReq(method,url,h,body?JSON.stringify(body):''):webReq(method,url,h,body?JSON.stringify(body):undefined);}
   const txt=b=>{try{return new TextDecoder().decode(b);}catch(e){return'';}};
-  function errOf(r){const t=txt(r.bytes);let m=t;try{const j=JSON.parse(t);m=j.message||j.error||j.detail||(j.errors&&JSON.stringify(j.errors))||t;if(typeof m==='object')m=JSON.stringify(m);}catch(e){}
-    m=String(m||'').replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim().slice(0,160);
+  function errOf(r){const t=txt(r.bytes);let m=t;try{const j=JSON.parse(t);
+      if(j&&j.errors&&typeof j.errors==='object'){const all=[].concat(...Object.values(j.errors).map(v=>Array.isArray(v)?v:[v])).map(String);if(all.length)m=all.join(' • ');}
+      else{m=j.message||j.error||j.detail||t;}if(typeof m==='object')m=JSON.stringify(m);}catch(e){}
+    m=String(m||'').replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim().slice(0,300);
+    if(r.status===422&&/voice/i.test(m)){const e=new Error('VC_NEEDVOICE');e.detail=m;return e;}
     if(r.status===401||r.status===403)return new Error('BADKEY');
     if(r.status===402||/credit|balance|insufficient|quota/i.test(m))return new Error('VC_CREDIT');
     if(r.status===429)return new Error('VC_RATE');
@@ -3946,13 +3949,17 @@ const voiceCraftService=(function(){
     throw new Error('VoiceCraft-এর উত্তরে কোনো অডিও পাওয়া যায়নি: '+JSON.stringify(j).slice(0,140));}
   /** text → AudioBuffer. opt: {speed, voiceId, onWait(sec), cancelled()} */
   async function tts(text,opt={}){
-    const body={text:String(text||''),speed:Math.min(2,Math.max(.5,+opt.speed||1))};if(opt.voiceId)body.voice_id=opt.voiceId;
-    for(let attempt=0;attempt<6;attempt++){
+    const body={text:String(text||''),speed:Math.min(2,Math.max(.5,+opt.speed||1))};if(opt.voiceId)body.voice=opt.voiceId;let triedAuto=!!opt.voiceId;
+    for(let attempt=0;attempt<7;attempt++){
       if(opt.cancelled&&opt.cancelled())throw new Error('CANCEL');
       const r=await req('POST','/text-to-speech',body,'audio/*, application/json');
       if(r.status===429||r.status>=500){if(attempt===5)throw errOf(r);let w=Math.min(60,Math.max(5,parseInt(r.retryAfter,10)||(attempt+1)*6));
         for(let s=w;s>0;s--){if(opt.cancelled&&opt.cancelled())throw new Error('CANCEL');if(opt.onWait)opt.onWait(s,r.status);await sleep(1000);}continue;}
-      if(r.status>=400)throw errOf(r);
+      if(r.status>=400){const e=errOf(r);
+        if(e.message==='VC_NEEDVOICE'&&!triedAuto){triedAuto=true;let list=[];try{list=await voices();}catch(x){}
+          const v=list.find(x=>x.mine)||list.find(x=>/^bn|bangla|bengali/i.test(x.lang||''))||list[0];
+          if(v){body.voice=v.id;if(opt.onAuto)opt.onAuto(v,list);continue;}}
+        throw e;}
       return await toBuffer(r);}
     throw new Error('VC_RATE');}
   /* voice list: the address is not published yet, so the usual ones are tried in turn; a voice_id can always be pasted */
@@ -3970,6 +3977,7 @@ const voiceCraftService=(function(){
 window.voiceCraftService=voiceCraftService;
 async function ttsVoiceCraft(text){text=speakFix(text);
   return voiceCraftService.tts(text,{speed:+TTS.vSpeed||1,voiceId:TTS.vVoice||'',cancelled:()=>!!(ttsJob&&ttsJob.cancel),
+    onAuto:(v,list)=>{TTS.vVoice=v.id;TTS.vVoiceName=v.name||v.id;save();try{if(list&&list.length){vcList=list;localStorage.setItem('tfx_vcvoices',JSON.stringify(list.slice(0,1500)));}vcPaintVoices();}catch(e){}ttsSay('VoiceCraft-এ ভয়েস দিতেই হয় — তালিকা থেকে "'+TTS.vVoiceName+'" বেছে রাখা হলো (বদলাতে পারবেন)…');},
     onWait:(s,st)=>ttsSay((st===429?'VoiceCraft বলছে একটু থামুন':'VoiceCraft ব্যস্ত')+' — '+toBn(s)+' সেকেন্ড পর আবার চেষ্টা… ('+(ttsJob?ttsJob.label:'')+')')});}
 function ttsKey(text){return[TTS.prov,TTS.prov==='gemini'?TTS.gVoice+'|'+TTS.gModel+'|'+TTS.gStyle:TTS.prov==='voicecraft'?TTS.vVoice+'|'+TTS.vSpeed:TTS.cVoice+'|'+TTS.cModel+'|'+TTS.cSpeed+'|'+TTS.cEmotion+'|'+TTS.lang,text].join('§');}
 async function ttsOne(text){const k=ttsKey(text);if(ttsCache.has(k))return ttsCache.get(k);const b=TTS.prov==='cartesia'?await ttsCartesia(text):TTS.prov==='voicecraft'?await ttsVoiceCraft(text):await ttsGemini(text);if(ttsCache.size>400)ttsCache.clear();ttsCache.set(k,b);return b;}
@@ -3984,6 +3992,7 @@ function ttsErr(e){const m=String(e&&e.message||e);
   if(m==='VC_404')return 'VoiceCraft-এর ঠিকানা পাওয়া যায়নি (404)। API-এর ঠিকানা বদলেছে কি না VoiceCraft-এ দেখুন।';
   if(m==='VC_CORS')return 'ব্রাউজার থেকে VoiceCraft-এ সরাসরি যাওয়া আটকে গেছে (CORS)। TF News Studio অ্যান্ড্রয়েড অ্যাপ থেকে চালান — অ্যাপ নিজে সরাসরি পাঠায়, তাই সেখানে এই সমস্যা হয় না।';
   if(m==='VC_TIMEOUT')return 'VoiceCraft অনেকক্ষণ উত্তর দেয়নি। ইন্টারনেট দেখে আবার চেষ্টা করুন।';
+  if(m==='VC_NEEDVOICE')return 'VoiceCraft বলছে একটা ভয়েস দিতেই হবে। "ভয়েস তালিকা আনুন" চেপে একটা বেছে নিন, অথবা VoiceCraft স্টুডিও থেকে ভয়েসের ID কপি করে নিচের ঘরে পেস্ট করুন।'+(e&&e.detail?' ('+e.detail+')':'');
   if(m==='VC_NOLIST')return 'VoiceCraft থেকে ভয়েস তালিকা পাওয়া গেল না। VoiceCraft স্টুডিও থেকে ভয়েসের voice_id কপি করে নিচের ঘরে পেস্ট করুন — অথবা খালি রাখুন, ডিফল্ট ভয়েস দিয়ে পড়াবে।';
   if(m==='BADKEY')return 'API কী ঠিক নেই বা মেয়াদ শেষ। নতুন কী দিন।';
   if(m==='NOVOICE')return 'আগে একটা Cartesia ভয়েস বেছে নিন ("ভয়েস তালিকা আনুন")।';
@@ -4064,7 +4073,7 @@ ttc.innerHTML=`<p class="hint" style="margin:12px 4px 10px">স্ক্রি�
   <div class="row col"><button type="button" class="btn sec sm" id="ttsVList">🔄 ভয়েস তালিকা আনুন</button>
    <input id="ttsVSearch" class="hidden" placeholder="🔍 ভয়েস খুঁজুন (নাম, ভাষা…)" autocomplete="off" style="margin-top:8px">
    <label for="ttsVVoice" class="rl" style="margin-top:8px">ভয়েস <small id="ttsVCount"></small></label><select id="ttsVVoice"></select>
-   <input id="ttsVVoiceId" placeholder="অথবা voice_id পেস্ট করুন (ঐচ্ছিক)" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+   <input id="ttsVVoiceId" placeholder="অথবা ভয়েসের ID পেস্ট করুন (VoiceCraft স্টুডিও থেকে)" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
   <div class="row col"><label for="ttsVSpeed" class="rl">গতি <b id="ttsVSpeedV"></b></label><input type="range" id="ttsVSpeed" min="0.5" max="2" step="0.05"></div>
  </div>
  <div class="row col"><div class="status hidden" id="ttsStatus2" role="status" aria-live="polite" style="margin:0"></div></div>
@@ -4104,12 +4113,12 @@ $('#ttsCVoiceId').addEventListener('change',e=>{const v=e.target.value.trim();if
 let vcList=(()=>{try{return JSON.parse(localStorage.getItem('tfx_vcvoices')||'[]')||[];}catch(e){return[];}})();
 const vcIsBn=v=>/^bn|bangla|bengali|বাংলা/i.test(v.lang||'');
 function vcPaintVoices(){const sel=$('#ttsVVoice'),q=($('#ttsVSearch').value||'').trim().toLowerCase();
-  sel.innerHTML='<option value="">ডিফল্ট ভয়েস (VoiceCraft নিজে যেটা দেয়)</option>';
+  sel.innerHTML='<option value="">— একটা ভয়েস বেছে নিন —</option>';
   const m=vcList.filter(v=>!q||(v.name+' '+v.id+' '+(v.lang||'')+' '+(v.gender||'')).toLowerCase().includes(q));
   const grp=(label,arr)=>{if(!arr.length)return;const g=D.createElement('optgroup');g.label=label+' ('+toBn(arr.length)+')';
     arr.forEach(v=>{const o=D.createElement('option');o.value=v.id;o.textContent=v.name+(v.lang?' ('+v.lang+')':'')+(v.gender?' · '+v.gender:'');g.appendChild(o);});sel.appendChild(g);};
   grp('আমার ভয়েস',m.filter(v=>v.mine));grp('বাংলা ভয়েস',m.filter(v=>!v.mine&&vcIsBn(v)));grp('অন্যান্য ভয়েস',m.filter(v=>!v.mine&&!vcIsBn(v)));
-  if(TTS.vVoice&&![...sel.options].some(o=>o.value===TTS.vVoice)){const o=D.createElement('option');o.value=TTS.vVoice;o.textContent='✔ '+(TTS.vVoiceName||TTS.vVoice);sel.insertBefore(o,sel.options[1]||null);}
+  if(TTS.vVoice&&![...sel.options].some(o=>o.value===TTS.vVoice)){const o=D.createElement('option');o.value=TTS.vVoice;o.textContent='✔ '+(TTS.vVoiceName||TTS.vVoice);sel.options[0].after(o);}
   sel.value=TTS.vVoice||'';
   $('#ttsVSearch').classList.toggle('hidden',!vcList.length);
   $('#ttsVCount').textContent=vcList.length?(q?toBn(m.length)+'টা মিলেছে, মোট '+toBn(vcList.length)+'টা':'মোট '+toBn(vcList.length)+'টা ভয়েস'):'';}
@@ -4141,9 +4150,9 @@ $('#ttsVTest').onclick=async()=>{if(ttsJob)return;if(vcSaveTyped()==='bad')retur
 $('#ttsVList').onclick=vcVoices;
 $('#ttsVSearch').addEventListener('input',vcPaintVoices);
 $('#ttsVVoice').onchange=e=>{TTS.vVoice=e.target.value;TTS.vVoiceName=TTS.vVoice?((e.target.selectedOptions[0]||{}).textContent||'').replace(/^✔ /,''):'';$('#ttsVVoiceId').value='';save();ttsUI();
-  ttsSay(TTS.vVoice?'✔ ভয়েস সেভ হয়েছে: '+TTS.vVoiceName+' — বদল না করা পর্যন্ত এটাই থাকবে।':'VoiceCraft-এর ডিফল্ট ভয়েস দিয়ে পড়ানো হবে।',true);};
-$('#ttsVVoiceId').addEventListener('change',e=>{const v=e.target.value.trim();if(!v)return;if(!/^[\w.:-]{2,120}$/.test(v)){alert('voice_id ঠিক মনে হচ্ছে না।');return;}
-  TTS.vVoice=v;TTS.vVoiceName=(vcList.find(x=>x.id===v)||{}).name||v;e.target.value='';save();vcPaintVoices();ttsUI();ttsSay('✔ voice_id সেভ হয়েছে: '+TTS.vVoiceName,true);});
+  ttsSay(TTS.vVoice?'✔ ভয়েস সেভ হয়েছে: '+TTS.vVoiceName+' — বদল না করা পর্যন্ত এটাই থাকবে।':'VoiceCraft-এ একটা ভয়েস বেছে নিতে হবে।',!!TTS.vVoice);};
+$('#ttsVVoiceId').addEventListener('change',e=>{const v=e.target.value.trim();if(!v)return;if(v.length>120){alert('ভয়েসের ID ঠিক মনে হচ্ছে না।');return;}
+  TTS.vVoice=v;TTS.vVoiceName=(vcList.find(x=>x.id===v)||{}).name||v;e.target.value='';save();vcPaintVoices();ttsUI();ttsSay('✔ ভয়েস সেভ হয়েছে: '+TTS.vVoiceName+' — এবার "সংযোগ পরীক্ষা" চাপুন।',true);});
 bindT('ttsVSpeed','vSpeed',true);
 vcKeyBox();vcPaintVoices();
 $('#ttsCList').onclick=cartVoices;$('#ttsGo').onclick=async()=>{await ttsBuildAll();if(hasAudio&&$('#ttsStatus').classList.contains('ok')&&scenes.length)setTimeout(()=>{if(onScreen('voice'))flashGo();},400);};$('#ttsSample').onclick=ttsSample;$('#ttsStop').onclick=()=>{if(ttsJob)ttsJob.cancel=true;};
