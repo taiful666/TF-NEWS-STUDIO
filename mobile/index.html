@@ -3821,11 +3821,11 @@ $('#thDl').onclick=()=>{const[w,h]=thSize();const c2=D.createElement('canvas');c
 setInterval(()=>{if(onScreen('thumb')||onScreen('export'))thDraw();},2500);
 relayout(false);
 
-/* ===================== AI VOICE (text → speech): Gemini or Cartesia ===================== */
+/* ===================== AI VOICE (text → speech): Gemini, Cartesia or VoiceCraft ===================== */
 // Keys are kept ONLY in this browser (localStorage / sessionStorage). They are never written into the
 // project file, the page code, or GitHub.
 const TTS=settings.tts=Object.assign({prov:'gemini',gVoice:'Charon',gModel:'gemini-3.1-flash-tts-preview',gStyle:'anchor',
-  cVoice:'',cVoiceName:'',cModel:'sonic-3.5',cSpeed:1,cEmotion:'neutral',lang:'bn',gap:.35,chGap:.6},settings.tts||{});
+  cVoice:'',cVoiceName:'',cModel:'sonic-3.5',cSpeed:1,cEmotion:'neutral',vVoice:'',vVoiceName:'',vSpeed:1,lang:'bn',gap:.35,chGap:.6},settings.tts||{});
 const KS={get(k){try{return localStorage.getItem(k)||sessionStorage.getItem(k)||'';}catch(e){return'';}},
   set(k,v,remember){try{localStorage.removeItem(k);sessionStorage.removeItem(k);if(v)(remember?localStorage:sessionStorage).setItem(k,v);}catch(e){}},
   del(k){try{localStorage.removeItem(k);sessionStorage.removeItem(k);}catch(e){}}};
@@ -3889,13 +3889,102 @@ async function ttsCartesia(text){
       if(r.status===401||r.status===403)throw new Error('BADKEY');let m=t;try{const j=JSON.parse(t);m=j.message||j.error||(j.detail&&JSON.stringify(j.detail))||t;}catch(e){}throw new Error('Cartesia: '+String(m).slice(0,180));}
     return await decodeAny(await r.arrayBuffer());}
   throw new Error('Cartesia বারবার ব্যস্ত বলছে। একটু পরে চেষ্টা করুন।');}
-function ttsKey(text){return[TTS.prov,TTS.prov==='gemini'?TTS.gVoice+'|'+TTS.gModel+'|'+TTS.gStyle:TTS.cVoice+'|'+TTS.cModel+'|'+TTS.cSpeed+'|'+TTS.cEmotion+'|'+TTS.lang,text].join('§');}
-async function ttsOne(text){const k=ttsKey(text);if(ttsCache.has(k))return ttsCache.get(k);const b=TTS.prov==='cartesia'?await ttsCartesia(text):await ttsGemini(text);if(ttsCache.size>400)ttsCache.clear();ttsCache.set(k,b);return b;}
+/* ===================== voiceCraftService — VoiceCraft (voicecraft.com.bd) text → speech =====================
+   POST https://voicecraft.com.bd/api/v1/text-to-speech   Authorization: Bearer <key>   {"text":"…","speed":1[,"voice_id":"…"]}
+   • In the Android app every call goes through the app itself (Android.httpReq), so the browser's CORS rule
+     never blocks it. In a plain browser it uses fetch, and a CORS block gets a clear message.
+   • The key is kept encrypted on the phone (Android Keystore) until the user deletes it; in a browser it is
+     kept in this browser's localStorage. It never goes into the project file. */
+const voiceCraftService=(function(){
+  const BASE='https://voicecraft.com.bd/api/v1';
+  const KEY='tfx_vckey';
+  const A=()=>window.Android;
+  const native=()=>!!(A()&&typeof A().httpReq==='function');
+  const key={
+    get(){try{if(A()&&A().secGet)return A().secGet(KEY)||'';}catch(e){}try{return localStorage.getItem(KEY)||'';}catch(e){return'';}},
+    set(v){let ok=false;try{if(A()&&A().secSet)ok=!!A().secSet(KEY,v);}catch(e){}try{if(ok)localStorage.removeItem(KEY);else localStorage.setItem(KEY,v);}catch(e){}return true;},
+    del(){try{if(A()&&A().secDel)A().secDel(KEY);}catch(e){}try{localStorage.removeItem(KEY);}catch(e){}}};
+  const cbs={};window.tfReqCb=(id,json)=>{const f=cbs[id];if(f){delete cbs[id];f(json);}};
+  function nativeReq(method,url,headers,body){return new Promise((res,rej)=>{const id='vc'+Date.now().toString(36)+Math.random().toString(36).slice(2);
+    const t=setTimeout(()=>{delete cbs[id];rej(new Error('VC_TIMEOUT'));},200000);
+    cbs[id]=json=>{clearTimeout(t);let j;try{j=JSON.parse(json);}catch(e){return rej(new Error('NET'));}
+      if(!j.status)return rej(new Error('NET'));res({status:j.status,type:String(j.type||'').toLowerCase(),retryAfter:j.retryAfter,bytes:j.b64?b64bytes(j.b64):new Uint8Array(0)});};
+    try{A().httpReq(id,method,url,JSON.stringify(headers||{}),body||'');}catch(e){clearTimeout(t);delete cbs[id];rej(new Error('NET'));}});}
+  async function webReq(method,url,headers,body){let r;
+    try{r=await fetch(url,{method,headers,body:body||undefined});}
+    catch(e){throw new Error(navigator.onLine===false?'NET':'VC_CORS');}   // a fetch that fails with the network up is almost always CORS
+    return{status:r.status,type:String(r.headers.get('content-type')||'').toLowerCase(),retryAfter:r.headers.get('retry-after'),bytes:new Uint8Array(await r.arrayBuffer())};}
+  async function req(method,path,body,accept){const k=key.get();if(!k)throw new Error('NOKEY');
+    const url=/^https:/.test(path)?path:BASE+path;
+    const h={'Authorization':'Bearer '+k,'Accept':accept||'application/json'};if(body)h['Content-Type']='application/json';
+    return native()?nativeReq(method,url,h,body?JSON.stringify(body):''):webReq(method,url,h,body?JSON.stringify(body):undefined);}
+  const txt=b=>{try{return new TextDecoder().decode(b);}catch(e){return'';}};
+  function errOf(r){const t=txt(r.bytes);let m=t;try{const j=JSON.parse(t);m=j.message||j.error||j.detail||(j.errors&&JSON.stringify(j.errors))||t;if(typeof m==='object')m=JSON.stringify(m);}catch(e){}
+    m=String(m||'').replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim().slice(0,160);
+    if(r.status===401||r.status===403)return new Error('BADKEY');
+    if(r.status===402||/credit|balance|insufficient|quota/i.test(m))return new Error('VC_CREDIT');
+    if(r.status===429)return new Error('VC_RATE');
+    if(r.status===404)return new Error('VC_404');
+    return new Error('VoiceCraft ('+r.status+'): '+(m||'অজানা সমস্যা'));}
+  const isAudio=(type,b)=>/^audio\/|octet-stream|application\/ogg/.test(type)||(b.length>4&&((b[0]===82&&b[1]===73&&b[2]===70&&b[3]===70)||(b[0]===73&&b[1]===68&&b[2]===51)||(b[0]===255&&(b[1]&224)===224)||(b[0]===79&&b[1]===103&&b[2]===103)||(b[0]===102&&b[1]===76&&b[2]===97)||(b[4]===102&&b[5]===116&&b[6]===121&&b[7]===112)));
+  // JSON answers: find an audio link or base64 audio anywhere inside
+  function findAudio(o,depth){if(!o||depth>4)return null;
+    if(typeof o==='string'){if(/^data:audio\//.test(o))return{b64:o.split(',')[1]};if(/^https?:\/\/\S+$/.test(o))return{url:o};if(o.length>200&&/^[A-Za-z0-9+/=\s]+$/.test(o))return{b64:o.replace(/\s/g,'')};return null;}
+    if(typeof o!=='object')return null;
+    for(const k of['audio_url','audioUrl','url','file_url','fileUrl','download_url','downloadUrl','link','audio','audio_base64','audioBase64','audio_content','audioContent','base64','file','result','output','data'])
+      if(k in o){const f=findAudio(o[k],depth+1);if(f)return f;}
+    for(const k of Object.keys(o)){const f=findAudio(o[k],depth+1);if(f)return f;}return null;}
+  async function toBuffer(r){
+    if(isAudio(r.type,r.bytes))return await decodeAny(r.bytes.buffer.slice(r.bytes.byteOffset,r.bytes.byteOffset+r.bytes.byteLength));
+    let j=null;try{j=JSON.parse(txt(r.bytes));}catch(e){}
+    if(!j)throw new Error('VoiceCraft যা পাঠিয়েছে সেটা অডিও নয় ('+(r.type||'অজানা ধরন')+')।');
+    const f=findAudio(j,0);
+    if(f&&f.b64){const b=b64bytes(f.b64);return await decodeAny(b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength));}
+    if(f&&f.url){const a=native()?await nativeReq('GET',f.url,{'Accept':'audio/*,*/*'},''):await webReq('GET',f.url,{});
+      if(a.status>=400)throw new Error('VoiceCraft-এর অডিও ফাইল নামানো গেল না ('+a.status+')।');
+      return await decodeAny(a.bytes.buffer.slice(a.bytes.byteOffset,a.bytes.byteOffset+a.bytes.byteLength));}
+    throw new Error('VoiceCraft-এর উত্তরে কোনো অডিও পাওয়া যায়নি: '+JSON.stringify(j).slice(0,140));}
+  /** text → AudioBuffer. opt: {speed, voiceId, onWait(sec), cancelled()} */
+  async function tts(text,opt={}){
+    const body={text:String(text||''),speed:Math.min(2,Math.max(.5,+opt.speed||1))};if(opt.voiceId)body.voice_id=opt.voiceId;
+    for(let attempt=0;attempt<6;attempt++){
+      if(opt.cancelled&&opt.cancelled())throw new Error('CANCEL');
+      const r=await req('POST','/text-to-speech',body,'audio/*, application/json');
+      if(r.status===429||r.status>=500){if(attempt===5)throw errOf(r);let w=Math.min(60,Math.max(5,parseInt(r.retryAfter,10)||(attempt+1)*6));
+        for(let s=w;s>0;s--){if(opt.cancelled&&opt.cancelled())throw new Error('CANCEL');if(opt.onWait)opt.onWait(s,r.status);await sleep(1000);}continue;}
+      if(r.status>=400)throw errOf(r);
+      return await toBuffer(r);}
+    throw new Error('VC_RATE');}
+  /* voice list: the address is not published yet, so the usual ones are tried in turn; a voice_id can always be pasted */
+  const LIST_PATHS=['/voices','/voices/list','/voice','/text-to-speech/voices','/tts/voices','/voice-library','/user/voices'];
+  function pickVoices(j){const arr=Array.isArray(j)?j:(j&&(Array.isArray(j.voices)&&j.voices||Array.isArray(j.data)&&j.data||j.data&&Array.isArray(j.data.voices)&&j.data.voices||Array.isArray(j.results)&&j.results||Array.isArray(j.items)&&j.items))||null;
+    if(!arr)return null;
+    return arr.map(v=>{if(typeof v==='string')return{id:v,name:v};const id=v.voice_id||v.voiceId||v.id||v.uuid||v.slug;if(!id)return null;
+      return{id:String(id),name:String(v.name||v.display_name||v.displayName||v.title||id),lang:String(v.language||v.lang||v.locale||''),gender:String(v.gender||''),mine:!!(v.is_owner||v.owner||v.cloned||v.is_cloned||v.category==='cloned'||v.type==='clone')};}).filter(Boolean);}
+  async function voices(){let lastErr=null;
+    for(const p of LIST_PATHS){let r;try{r=await req('GET',p);}catch(e){if(e.message==='NOKEY'||e.message==='VC_CORS')throw e;lastErr=e;continue;}
+      if(r.status===401||r.status===403)throw new Error('BADKEY');if(r.status>=400)continue;
+      let j=null;try{j=JSON.parse(txt(r.bytes));}catch(e){continue;}const v=pickVoices(j);if(v&&v.length)return v;}
+    if(lastErr&&lastErr.message==='NET')throw lastErr;throw new Error('VC_NOLIST');}
+  return{key,tts,voices,hasKey:()=>!!key.get(),native};})();
+window.voiceCraftService=voiceCraftService;
+async function ttsVoiceCraft(text){text=speakFix(text);
+  return voiceCraftService.tts(text,{speed:+TTS.vSpeed||1,voiceId:TTS.vVoice||'',cancelled:()=>!!(ttsJob&&ttsJob.cancel),
+    onWait:(s,st)=>ttsSay((st===429?'VoiceCraft বলছে একটু থামুন':'VoiceCraft ব্যস্ত')+' — '+toBn(s)+' সেকেন্ড পর আবার চেষ্টা… ('+(ttsJob?ttsJob.label:'')+')')});}
+function ttsKey(text){return[TTS.prov,TTS.prov==='gemini'?TTS.gVoice+'|'+TTS.gModel+'|'+TTS.gStyle:TTS.prov==='voicecraft'?TTS.vVoice+'|'+TTS.vSpeed:TTS.cVoice+'|'+TTS.cModel+'|'+TTS.cSpeed+'|'+TTS.cEmotion+'|'+TTS.lang,text].join('§');}
+async function ttsOne(text){const k=ttsKey(text);if(ttsCache.has(k))return ttsCache.get(k);const b=TTS.prov==='cartesia'?await ttsCartesia(text):TTS.prov==='voicecraft'?await ttsVoiceCraft(text):await ttsGemini(text);if(ttsCache.size>400)ttsCache.clear();ttsCache.set(k,b);return b;}
 function trimSil(buf){const d=buf.getChannelData(0);let pk=0;for(let i=0;i<d.length;i++){const a=d[i]<0?-d[i]:d[i];if(a>pk)pk=a;}const th=Math.max(.004,pk*.02);
   let a=0;while(a<d.length&&Math.abs(d[a])<th)a++;let b=d.length-1;while(b>a&&Math.abs(d[b])<th)b--;const pad=Math.round(buf.sampleRate*.04);a=Math.max(0,a-pad);b=Math.min(d.length-1,b+pad);return{d,a,b,sr:buf.sampleRate};}
 async function to48(buf){if(buf.sampleRate===48000&&buf.numberOfChannels===1)return buf.getChannelData(0);const oc=new OfflineAudioContext(1,Math.ceil(buf.duration*48000),48000);const s=oc.createBufferSource();s.buffer=buf;s.connect(oc.destination);s.start();return(await oc.startRendering()).getChannelData(0);}
 function ttsErr(e){const m=String(e&&e.message||e);
-  if(m==='NOKEY')return TTS.prov==='cartesia'?'আগে Cartesia API কী দিন।':'আগে Gemini API কী দিন (এখানে বা সেটিংসে)।';
+  if(m==='NOKEY')return TTS.prov==='cartesia'?'আগে Cartesia API কী দিন।':TTS.prov==='voicecraft'?'আগে VoiceCraft API কী দিন (সেটিংস › ভয়েস)।':'আগে Gemini API কী দিন (এখানে বা সেটিংসে)।';
+  if(m==='BADKEY'&&TTS.prov==='voicecraft')return 'VoiceCraft API কী ঠিক নেই বা বাতিল (401)। voicecraft.com.bd থেকে নতুন কী নিয়ে দিন।';
+  if(m==='VC_CREDIT')return 'VoiceCraft-এ ক্রেডিট শেষ (402)। voicecraft.com.bd › Subscription থেকে ক্রেডিট দেখুন / রিচার্জ করুন।';
+  if(m==='VC_RATE')return 'VoiceCraft বলছে খুব দ্রুত অনেক অনুরোধ গেছে (429)। এক-দুই মিনিট পরে আবার চেষ্টা করুন।';
+  if(m==='VC_404')return 'VoiceCraft-এর ঠিকানা পাওয়া যায়নি (404)। API-এর ঠিকানা বদলেছে কি না VoiceCraft-এ দেখুন।';
+  if(m==='VC_CORS')return 'ব্রাউজার থেকে VoiceCraft-এ সরাসরি যাওয়া আটকে গেছে (CORS)। TF News Studio অ্যান্ড্রয়েড অ্যাপ থেকে চালান — অ্যাপ নিজে সরাসরি পাঠায়, তাই সেখানে এই সমস্যা হয় না।';
+  if(m==='VC_TIMEOUT')return 'VoiceCraft অনেকক্ষণ উত্তর দেয়নি। ইন্টারনেট দেখে আবার চেষ্টা করুন।';
+  if(m==='VC_NOLIST')return 'VoiceCraft থেকে ভয়েস তালিকা পাওয়া গেল না। VoiceCraft স্টুডিও থেকে ভয়েসের voice_id কপি করে নিচের ঘরে পেস্ট করুন — অথবা খালি রাখুন, ডিফল্ট ভয়েস দিয়ে পড়াবে।';
   if(m==='BADKEY')return 'API কী ঠিক নেই বা মেয়াদ শেষ। নতুন কী দিন।';
   if(m==='NOVOICE')return 'আগে একটা Cartesia ভয়েস বেছে নিন ("ভয়েস তালিকা আনুন")।';
   if(m==='NET')return 'সার্ভারে পৌঁছানো যায়নি। ইন্টারনেট (ওয়াই-ফাই / মোবাইল ডেটা) দেখুন।';
@@ -3924,7 +4013,7 @@ async function ttsBuildAll(){
     // exact timing: every scene starts where its own sentence starts
     applyMarks(marks,end);
     ttsSay('✔ AI ভয়েস তৈরি হয়েছে ('+fmtTime(end)+')। প্রতিটা দৃশ্য ঠিক নিজের বাক্যের সাথে মেলানো। "চালান" চেপে শুনুন।',true);
-    setStatus('✔ AI ভয়েস ('+(TTS.prov==='cartesia'?'Cartesia':'Gemini')+') বসানো হয়েছে, দৃশ্যের সাথে একদম মেলানো।',true);
+    setStatus('✔ AI ভয়েস ('+(TTS.prov==='cartesia'?'Cartesia':TTS.prov==='voicecraft'?'VoiceCraft':'Gemini')+') বসানো হয়েছে, দৃশ্যের সাথে একদম মেলানো।',true);
   }catch(e){console.warn('TTS',e);ttsSay('✖ '+ttsErr(e));}
   finally{ttsJob=null;ttsUI();}}
 async function ttsSample(){const sc=scenes.find(s=>!s.special&&!s.isChapter&&ttsText(s.text));const t=sc?ttsSpeak(sc.text):'আসসালামু আলাইকুম। আজকের প্রধান খবরগুলো দেখে নিন।';
@@ -3950,7 +4039,7 @@ vScroll.insertBefore(vtabs,vScroll.firstChild);
 const ttc=D.createElement('div');ttc.id='tfTTS';
 ttc.innerHTML=`<p class="hint" style="margin:12px 4px 10px">স্ক্রিপ্টের প্রতিটা দৃশ্য আলাদা করে পড়ানো হয় — তাই ছবি আর কথা একদম ঠিক জায়গায় মেলে।</p>
 <div class="group">
- <div class="row col"><span class="lab"><b>কোন সার্ভিস</b></span><div class="segc" id="ttsProv"><button data-p="gemini">Gemini</button><button data-p="cartesia">Cartesia</button></div></div>
+ <div class="row col"><span class="lab"><b>কোন সার্ভিস</b></span><div class="segc" id="ttsProv"><button data-p="gemini">Gemini</button><button data-p="cartesia">Cartesia</button><button data-p="voicecraft">VoiceCraft</button></div></div>
  <div id="ttsG">
   <div class="row col"><label for="ttsGKey" class="rl">Gemini API কী <small class="keyst" id="gKeySt"></small></label><input type="password" id="ttsGKey" placeholder="AIza…" autocomplete="off"><small class="sub">সেটিংসের AI অংশে দেওয়া Gemini কী এখানেও কাজ করবে।</small></div>
   <div class="row col"><label for="ttsGVoice" class="rl">ভয়েস</label><select id="ttsGVoice"></select></div>
@@ -3966,12 +4055,24 @@ ttc.innerHTML=`<p class="hint" style="margin:12px 4px 10px">স্ক্রি�
   <div class="row"><span class="lab"><b>আবেগ</b></span><select id="ttsCEmotion" class="inline"><option value="neutral">স্বাভাবিক</option><option value="calm">শান্ত</option><option value="content">সন্তুষ্ট</option><option value="sad">দুঃখী</option><option value="angry">রাগী</option></select></div>
   <div class="row col"><label for="ttsCSpeed" class="rl">গতি <b id="ttsCSpeedV"></b></label><input type="range" id="ttsCSpeed" min="0.6" max="1.5" step="0.05"></div>
  </div>
+ <div id="ttsV" class="hidden">
+  <div class="row col"><label for="ttsVKey" class="rl">VoiceCraft API কী <small class="keyst" id="vKeySt"></small></label>
+   <div class="vckey" style="display:flex;gap:8px;align-items:center"><input type="password" id="ttsVKey" style="flex:1;min-width:0" autocomplete="off" autocapitalize="off" spellcheck="false"><button type="button" class="btn sec sm" id="ttsVEye" style="flex:none;width:auto;white-space:nowrap">👁 দেখান</button></div>
+   <small class="sub">voicecraft.com.bd-তে লগইন করে API কী কপি করুন। কী এই ফোনে এনক্রিপ্ট করে রাখা হয় — আপনি না মুছলে থেকে যাবে।</small></div>
+  <div class="row col"><div class="two"><button type="button" class="btn sm" id="ttsVSave">💾 কী সেভ করুন</button><button type="button" class="btn sec sm" id="ttsVDel">🗑 কী মুছুন</button></div>
+   <button type="button" class="btn sec sm" id="ttsVTest" style="margin-top:8px">🔌 সংযোগ পরীক্ষা</button></div>
+  <div class="row col"><button type="button" class="btn sec sm" id="ttsVList">🔄 ভয়েস তালিকা আনুন</button>
+   <input id="ttsVSearch" class="hidden" placeholder="🔍 ভয়েস খুঁজুন (নাম, ভাষা…)" autocomplete="off" style="margin-top:8px">
+   <label for="ttsVVoice" class="rl" style="margin-top:8px">ভয়েস <small id="ttsVCount"></small></label><select id="ttsVVoice"></select>
+   <input id="ttsVVoiceId" placeholder="অথবা voice_id পেস্ট করুন (ঐচ্ছিক)" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+  <div class="row col"><label for="ttsVSpeed" class="rl">গতি <b id="ttsVSpeedV"></b></label><input type="range" id="ttsVSpeed" min="0.5" max="2" step="0.05"></div>
+ </div>
  <div class="row"><span class="lab"><b>বাক্যের মাঝে বিরতি</b></span><select id="ttsGap" class="inline"><option value="0.2">ছোট</option><option value="0.35">স্বাভাবিক</option><option value="0.55">লম্বা</option></select></div>
  <div class="row"><span class="lab"><b>নতুন খবরের আগে বিরতি</b></span><select id="ttsChGap" class="inline"><option value="0.4">ছোট</option><option value="0.6">স্বাভাবিক</option><option value="1">লম্বা</option></select></div>
 </div>
 <div class="status hidden" id="ttsStatus"></div>
 <div class="ttsbtns"><button class="btn" id="ttsGo">${mi('mic')}পুরো স্ক্রিপ্টের ভয়েস বানান</button><div class="two"><button class="btn sec sm" id="ttsSample">▶ নমুনা শুনুন</button><button class="btn sec sm hidden" id="ttsStop">✖ থামান</button></div></div>
-<p class="hint">🔒 API কী শুধু এই ফোনেই থাকে — প্রজেক্ট ফাইলে বা অন্য কোথাও যায় না। খরচ আপনার Gemini/Cartesia অ্যাকাউন্ট থেকে কাটবে।</p>`;
+<p class="hint">🔒 API কী শুধু এই ফোনেই থাকে — প্রজেক্ট ফাইলে বা অন্য কোথাও যায় না। খরচ আপনার Gemini/Cartesia/VoiceCraft অ্যাকাউন্ট থেকে কাটবে।</p>`;
 vtabs.after(ttc);
 const ownBox=D.createElement('div');ownBox.id='vOwn';ownBox.style.marginTop='16px';ttc.after(ownBox);ownBox.appendChild(ownGroup);{const rb=$('#rereadBox');if(rb&&rb.parentElement!==ownGroup)ownGroup.appendChild(rb);}
 function vTab(t){vtabs.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));ttc.classList.toggle('hidden',t!=='ai');ownBox.classList.toggle('hidden',t!=='own');try{localStorage.setItem('tfx_vtab',t);}catch(e){}}
@@ -3979,9 +4080,10 @@ vtabs.querySelectorAll('button').forEach(b=>b.onclick=()=>vTab(b.dataset.t));
 vTab((()=>{try{return localStorage.getItem('tfx_vtab')||(localStorage.getItem('tfx_gkey')||localStorage.getItem('tfx_cartkey')?'ai':'own');}catch(e){return'own';}})());
 $('#ttsGVoice').innerHTML=G_VOICES.map(([v,g,d])=>`<option value="${v}">${v} — ${g}, ${d}</option>`).join('');
 function ttsUI(){const busy=!!ttsJob;$('#ttsProv').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.p===TTS.prov));
-  $('#ttsG').classList.toggle('hidden',TTS.prov!=='gemini');$('#ttsC').classList.toggle('hidden',TTS.prov!=='cartesia');
+  $('#ttsG').classList.toggle('hidden',TTS.prov!=='gemini');$('#ttsC').classList.toggle('hidden',TTS.prov!=='cartesia');$('#ttsV').classList.toggle('hidden',TTS.prov!=='voicecraft');
   const gk=KS.get('tfx_gkey'),ck=KS.get('tfx_cartkey');$('#gKeySt').textContent=gk?'✔ দেওয়া আছে':'নেই';$('#cKeySt').textContent=ck?'✔ দেওয়া আছে':'নেই';
   $('#gKeySt').classList.toggle('ok',!!gk);$('#cKeySt').classList.toggle('ok',!!ck);
+  const vk=voiceCraftService.hasKey();$('#vKeySt').textContent=vk?'✔ সেভ করা আছে':'নেই';$('#vKeySt').classList.toggle('ok',vk);$('#ttsVTest').disabled=busy;$('#ttsVSpeedV').textContent=toBn((+TTS.vSpeed||1).toFixed(2))+'x';
   $('#ttsGo').disabled=busy;$('#ttsSample').disabled=busy;$('#ttsStop').classList.toggle('hidden',!busy);$('#ttsCSpeedV').textContent=toBn((+TTS.cSpeed).toFixed(2))+'x';}
 $('#ttsProv').querySelectorAll('button').forEach(b=>b.onclick=()=>{TTS.prov=b.dataset.p;save();ttsUI();});
 // keys: shown as dots, never echoed back into the box
@@ -3997,6 +4099,52 @@ bindT('ttsGVoice','gVoice');bindT('ttsGStyle','gStyle');bindT('ttsGModel','gMode
 if(TTS.cVoice){const o=D.createElement('option');o.value=TTS.cVoice;o.textContent=TTS.cVoiceName||TTS.cVoice;$('#ttsCVoice').prepend(o);$('#ttsCVoice').value=TTS.cVoice;}
 $('#ttsCVoice').onchange=e=>{TTS.cVoice=e.target.value;TTS.cVoiceName=(e.target.selectedOptions[0]||{}).textContent||'';$('#ttsCVoiceId').value='';save();};
 $('#ttsCVoiceId').addEventListener('change',e=>{const v=e.target.value.trim();if(!v)return;if(!/^[\w-]{8,80}$/.test(v)){alert('ভয়েস ID ঠিক মনে হচ্ছে না।');return;}TTS.cVoice=v;TTS.cVoiceName=v;const s=$('#ttsCVoice');if(![...s.options].some(o=>o.value===v)){const o=D.createElement('option');o.value=v;o.textContent=v;s.prepend(o);}s.value=v;save();});
+/* ---- VoiceCraft settings (key with show/hide + save, connection test, searchable voice list, speed) ---- */
+let vcList=(()=>{try{return JSON.parse(localStorage.getItem('tfx_vcvoices')||'[]')||[];}catch(e){return[];}})();
+const vcIsBn=v=>/^bn|bangla|bengali|বাংলা/i.test(v.lang||'');
+function vcPaintVoices(){const sel=$('#ttsVVoice'),q=($('#ttsVSearch').value||'').trim().toLowerCase();
+  sel.innerHTML='<option value="">ডিফল্ট ভয়েস (VoiceCraft নিজে যেটা দেয়)</option>';
+  const m=vcList.filter(v=>!q||(v.name+' '+v.id+' '+(v.lang||'')+' '+(v.gender||'')).toLowerCase().includes(q));
+  const grp=(label,arr)=>{if(!arr.length)return;const g=D.createElement('optgroup');g.label=label+' ('+toBn(arr.length)+')';
+    arr.forEach(v=>{const o=D.createElement('option');o.value=v.id;o.textContent=v.name+(v.lang?' ('+v.lang+')':'')+(v.gender?' · '+v.gender:'');g.appendChild(o);});sel.appendChild(g);};
+  grp('আমার ভয়েস',m.filter(v=>v.mine));grp('বাংলা ভয়েস',m.filter(v=>!v.mine&&vcIsBn(v)));grp('অন্যান্য ভয়েস',m.filter(v=>!v.mine&&!vcIsBn(v)));
+  if(TTS.vVoice&&![...sel.options].some(o=>o.value===TTS.vVoice)){const o=D.createElement('option');o.value=TTS.vVoice;o.textContent='✔ '+(TTS.vVoiceName||TTS.vVoice);sel.insertBefore(o,sel.options[1]||null);}
+  sel.value=TTS.vVoice||'';
+  $('#ttsVSearch').classList.toggle('hidden',!vcList.length);
+  $('#ttsVCount').textContent=vcList.length?(q?toBn(m.length)+'টা মিলেছে, মোট '+toBn(vcList.length)+'টা':'মোট '+toBn(vcList.length)+'টা ভয়েস'):'';}
+async function vcVoices(){ttsSay('VoiceCraft থেকে ভয়েস তালিকা আনা হচ্ছে…');
+  try{vcList=await voiceCraftService.voices();try{localStorage.setItem('tfx_vcvoices',JSON.stringify(vcList.slice(0,1500)));}catch(e){}
+    vcPaintVoices();ttsSay('✔ '+toBn(vcList.length)+'টা ভয়েস পাওয়া গেছে। খুঁজে একটা বেছে নিন — সেটাই সেভ থাকবে।',true);}
+  catch(e){ttsSay('✖ '+ttsErr(e));}}
+function vcKeyBox(){const e=$('#ttsVKey');const has=voiceCraftService.hasKey();
+  if(e.dataset.shown!=='1')e.placeholder=has?'•••••••• (সেভ করা আছে — বদলাতে নতুন কী দিন)':'VoiceCraft API কী পেস্ট করুন';}
+function vcSaveTyped(){const e=$('#ttsVKey');const v=e.value.trim();if(!v||e.dataset.shown==='1')return 'none';
+  if(/\s/.test(v)||v.length<10){alert('কীটা ঠিক মনে হচ্ছে না। VoiceCraft থেকে পুরো কী কপি করে পেস্ট করুন।');return 'bad';}
+  voiceCraftService.key.set(v);e.value='';e.type='password';$('#ttsVEye').textContent='👁 দেখান';vcKeyBox();ttsUI();return 'saved';}
+$('#ttsVSave').onclick=()=>{const r=vcSaveTyped();
+  if(r==='saved')ttsSay('✔ VoiceCraft কী সেভ হয়েছে — এই ফোনে নিরাপদে (এনক্রিপ্ট করে) থাকবে, আপনি না মুছলে মুছবে না।',true);
+  else if(r==='none')ttsSay(voiceCraftService.hasKey()?'কী আগেই সেভ করা আছে। বদলাতে নতুন কী পেস্ট করে "সেভ" চাপুন।':'আগে উপরের ঘরে কী পেস্ট করুন।',voiceCraftService.hasKey());};
+$('#ttsVKey').addEventListener('keydown',ev=>{if(ev.key==='Enter'){ev.preventDefault();$('#ttsVSave').click();}});
+$('#ttsVKey').addEventListener('input',e=>{if(e.target.dataset.shown==='1')e.target.dataset.shown='';});
+$('#ttsVEye').onclick=()=>{const e=$('#ttsVKey');
+  if(e.type==='password'){if(!e.value&&voiceCraftService.hasKey()){e.value=voiceCraftService.key.get();e.dataset.shown='1';}e.type='text';$('#ttsVEye').textContent='🙈 লুকান';}
+  else{e.type='password';if(e.dataset.shown==='1'){e.value='';e.dataset.shown='';}$('#ttsVEye').textContent='👁 দেখান';vcKeyBox();}};
+$('#ttsVDel').onclick=()=>{if(voiceCraftService.hasKey()&&!confirm('VoiceCraft API কী এই ফোন থেকে মুছে ফেলবেন?'))return;
+  voiceCraftService.key.del();const e=$('#ttsVKey');e.value='';e.type='password';e.dataset.shown='';$('#ttsVEye').textContent='👁 দেখান';vcKeyBox();ttsUI();ttsSay('VoiceCraft কী মুছে ফেলা হয়েছে।',true);};
+$('#ttsVTest').onclick=async()=>{if(ttsJob)return;if(vcSaveTyped()==='bad')return;
+  if(!voiceCraftService.hasKey()){ttsSay('✖ আগে VoiceCraft API কী দিন ও "সেভ" চাপুন।');return;}
+  ttsJob={cancel:false,label:'পরীক্ষা'};ttsUI();ttsSay('🔌 VoiceCraft-এ ছোট একটা লেখা পাঠিয়ে পরীক্ষা হচ্ছে…');
+  try{const b=await ttsVoiceCraft('পরীক্ষা চলছে। ভয়েসক্রাফট সংযোগ ঠিক আছে।');const w=toWav(b);const a=new Audio(URL.createObjectURL(w));a.play().catch(()=>{});
+    ttsSay('✔ সংযোগ ঠিক আছে — কী কাজ করছে। পরীক্ষার ভয়েস বাজছে ('+toBn(b.duration.toFixed(1))+' সেকেন্ড)।',true);}
+  catch(e){ttsSay('✖ '+ttsErr(e));}finally{ttsJob=null;ttsUI();}};
+$('#ttsVList').onclick=vcVoices;
+$('#ttsVSearch').addEventListener('input',vcPaintVoices);
+$('#ttsVVoice').onchange=e=>{TTS.vVoice=e.target.value;TTS.vVoiceName=TTS.vVoice?((e.target.selectedOptions[0]||{}).textContent||'').replace(/^✔ /,''):'';$('#ttsVVoiceId').value='';save();ttsUI();
+  ttsSay(TTS.vVoice?'✔ ভয়েস সেভ হয়েছে: '+TTS.vVoiceName+' — বদল না করা পর্যন্ত এটাই থাকবে।':'VoiceCraft-এর ডিফল্ট ভয়েস দিয়ে পড়ানো হবে।',true);};
+$('#ttsVVoiceId').addEventListener('change',e=>{const v=e.target.value.trim();if(!v)return;if(!/^[\w.:-]{2,120}$/.test(v)){alert('voice_id ঠিক মনে হচ্ছে না।');return;}
+  TTS.vVoice=v;TTS.vVoiceName=(vcList.find(x=>x.id===v)||{}).name||v;e.target.value='';save();vcPaintVoices();ttsUI();ttsSay('✔ voice_id সেভ হয়েছে: '+TTS.vVoiceName,true);});
+bindT('ttsVSpeed','vSpeed',true);
+vcKeyBox();vcPaintVoices();
 $('#ttsCList').onclick=cartVoices;$('#ttsGo').onclick=async()=>{await ttsBuildAll();if(hasAudio&&$('#ttsStatus').classList.contains('ok')&&scenes.length)setTimeout(()=>{if(onScreen('voice'))flashGo();},400);};$('#ttsSample').onclick=ttsSample;$('#ttsStop').onclick=()=>{if(ttsJob)ttsJob.cancel=true;};
 function flashGo(){const b=D.querySelector('#s-voice .bottom .btn');if(b){b.classList.add('pulse');setTimeout(()=>b.classList.remove('pulse'),2400);}}
 {const g=$('#gkey');if(g)g.addEventListener('change',()=>setTimeout(ttsUI,50));}
@@ -5402,6 +5550,7 @@ try{window.drawThumb=drawThumb;window.thData=thData;window.thDraw=redraw;window.
     '.tfThBig .r,.tfThRow .r{display:flex;gap:6px;flex-wrap:wrap;align-items:center}',
     '.tfThRow{display:grid;grid-template-columns:96px 1fr;gap:10px;align-items:center;padding:8px;border:1px solid #E6E8EC;border-radius:14px;margin-bottom:8px}',
     '.tfThRow .f,.tfThBig .f{display:flex;flex-direction:column;gap:6px}',
+    '.vckey{display:flex;gap:8px;align-items:center}.vckey input{flex:1;min-width:0}.vckey .btn{flex:none;width:auto;white-space:nowrap}',
     '.tfThHelp{margin:0 0 10px;font-size:13.5px;color:#67635C;line-height:1.5}.tfThRow .pc{position:relative}.tfThRow .no{position:absolute;left:6px;top:6px;background:#E5391B;color:#fff;font-weight:800;font-size:14px;border-radius:7px;padding:1px 8px}',
     '.tfThRow.big{grid-template-columns:1fr;border-color:#E5391B;border-width:2px}.tfThRow.off{opacity:.55}.tfThRow .role{font-size:12.5px;font-weight:700;color:#67635C}',
     '.tfThRow textarea{width:100%;box-sizing:border-box;border:1.5px solid #E4DED4;border-radius:10px;padding:8px 10px;font:inherit;font-size:16px;font-weight:600;line-height:1.4;resize:vertical}.tfThRow.big textarea{font-size:18px}.tfThRow button[disabled]{opacity:.35}',
@@ -5814,8 +5963,8 @@ function vPaint(){const c=LSg('tfx_vchoice','')||LSg('tfx_vtab','own');
   const mn=$('#tsMusN');if(mn){const i=($('#tlMInfo')||{}).textContent||'';const n=($('#musicName')||{}).textContent||'';mn.textContent=(n&&n.trim())?n.trim().replace(/^[✔✓]\s*/,''):(/নেই/.test(i)?'মিউজিক নেই — একটা দিন':'খবরের মিউজিক');const mb=$('#tsMusB');if(mb)mb.textContent=/নেই/.test(mn.textContent)?'দিন':'বদলান';}
   vSum();}
 function vSum(){const s=$('#tsVSum');if(!s)return;let prov='gemini',voice='',ok=false;
-  try{const T=(settings&&settings.tts)||{};const key=k=>{try{return localStorage.getItem(k)||sessionStorage.getItem(k)||'';}catch(e){return'';}};prov=T.prov||'gemini';voice=prov==='gemini'?(T.gVoice||''):(T.cVoiceName||T.cVoice||'');ok=!!key(prov==='gemini'?'tfx_gkey':'tfx_cartkey');}catch(e){}
-  const P=prov==='gemini'?'Gemini':'Cartesia';
+  try{const T=(settings&&settings.tts)||{};const key=k=>{try{return localStorage.getItem(k)||sessionStorage.getItem(k)||'';}catch(e){return'';}};prov=T.prov||'gemini';voice=prov==='gemini'?(T.gVoice||''):prov==='voicecraft'?(T.vVoiceName||T.vVoice||'ডিফল্ট ভয়েস'):(T.cVoiceName||T.cVoice||'');ok=prov==='voicecraft'?!!(window.voiceCraftService&&voiceCraftService.hasKey()):!!key(prov==='gemini'?'tfx_gkey':'tfx_cartkey');}catch(e){}
+  const P=prov==='gemini'?'Gemini':prov==='voicecraft'?'VoiceCraft':'Cartesia';
   s.classList.toggle('nokey',!ok);
   s.innerHTML=ok?`<span>🔊 <b>${P}</b>${voice?' · '+String(voice).replace(/[<>&]/g,''):''}<small>ভয়েস, কী আর গতি সেটিংসে</small></span><button type="button">সেটিংস</button>`
     :`<span><b>${P} API কী দেওয়া নেই</b><small>সেটিংস › ভয়েস-এ একবার কী দিন</small></span><button type="button">কী দিন</button>`;
@@ -6664,7 +6813,7 @@ function vCard(){
   const[a,b]=range();const lt=c.querySelector('[data-t=len]');if(lt)lt.textContent=mmss(b-a);
   vFitNote();}
 // how much text fits the video: a news voice reads about 2.3 Bangla words a second (faster / slower with the Cartesia speed)
-const WPS=()=>{let sp=1;try{sp=+TTS.cSpeed||1;}catch(e){}return 2.3*sp;};
+const WPS=()=>{let sp=1;try{sp=(TTS.prov==='voicecraft'?+TTS.vSpeed:+TTS.cSpeed)||1;}catch(e){}return 2.3*sp;};
 const vLen=()=>{const[a,b]=range();return Math.max(1,b-a);};
 const words=t=>String(t||'').replace(/[।,;:!?"“”'‘’()\-–—]/g,' ').split(/\s+/).filter(Boolean).length;
 function vPrompt(){

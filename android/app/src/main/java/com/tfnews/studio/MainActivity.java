@@ -736,6 +736,113 @@ public class MainActivity extends Activity {
             });
         }
 
+        /**
+         * Any HTTPS request (POST/GET …) without the browser's CORS limits — used for the VoiceCraft voice API.
+         * Result: window.tfReqCb(id, json) with {status, type, b64} (the body as base64) or {status:0, error}.
+         */
+        @JavascriptInterface
+        public void httpReq(final String id, final String method, final String url, final String headersJson, final String body) {
+            new Thread(() -> {
+                JSONObject res = new JSONObject();
+                HttpURLConnection c = null;
+                try {
+                    if (url == null || !url.startsWith("https://")) throw new Exception("only https");
+                    String m = method == null || method.isEmpty() ? "GET" : method.toUpperCase();
+                    c = (HttpURLConnection) new URL(url).openConnection();
+                    c.setRequestMethod(m);
+                    c.setConnectTimeout(20000);
+                    c.setReadTimeout(180000);
+                    c.setRequestProperty("User-Agent", "TFNewsStudio/" + Updater.currentName(app) + " (Android)");
+                    if (headersJson != null && !headersJson.isEmpty()) {
+                        JSONObject h = new JSONObject(headersJson);
+                        java.util.Iterator<String> it = h.keys();
+                        while (it.hasNext()) { String k = it.next(); c.setRequestProperty(k, h.optString(k)); }
+                    }
+                    if (body != null && !body.isEmpty() && !"GET".equals(m)) {
+                        byte[] b = body.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                        c.setDoOutput(true);
+                        c.setFixedLengthStreamingMode(b.length);
+                        try (OutputStream o = c.getOutputStream()) { o.write(b); }
+                    }
+                    int code = c.getResponseCode();
+                    InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
+                    ByteArrayOutputStream bo = new ByteArrayOutputStream();
+                    if (in != null) {
+                        byte[] buf = new byte[32768];
+                        int n;
+                        while ((n = in.read(buf)) > 0) {
+                            bo.write(buf, 0, n);
+                            if (bo.size() > 40 * 1024 * 1024) break;
+                        }
+                        in.close();
+                    }
+                    res.put("status", code);
+                    String ct = c.getContentType();
+                    res.put("type", ct == null ? "" : ct);
+                    String ra = c.getHeaderField("Retry-After");
+                    if (ra != null) res.put("retryAfter", ra);
+                    res.put("b64", Base64.encodeToString(bo.toByteArray(), Base64.NO_WRAP));
+                } catch (Exception e) {
+                    try { res.put("status", 0); res.put("error", String.valueOf(e.getMessage())); } catch (Exception ignored) { }
+                } finally {
+                    if (c != null) c.disconnect();
+                }
+                js("window.tfReqCb && window.tfReqCb(" + JSONObject.quote(id) + "," + JSONObject.quote(res.toString()) + ")");
+            }).start();
+        }
+
+        /* API keys kept encrypted on this phone (Android Keystore, AES-GCM) until the user deletes them */
+        @JavascriptInterface
+        public boolean secSet(String name, String value) {
+            try {
+                if (value == null || value.isEmpty()) return secDel(name);
+                javax.crypto.Cipher ci = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding");
+                ci.init(javax.crypto.Cipher.ENCRYPT_MODE, secKey());
+                byte[] ct = ci.doFinal(value.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                String v = Base64.encodeToString(ci.getIV(), Base64.NO_WRAP) + ":" + Base64.encodeToString(ct, Base64.NO_WRAP);
+                return app.getSharedPreferences("tf_secure", Context.MODE_PRIVATE).edit().putString(name, v).commit();
+            } catch (Exception e) {
+                return false;
+            }
+        }
+
+        @JavascriptInterface
+        public String secGet(String name) {
+            try {
+                String v = app.getSharedPreferences("tf_secure", Context.MODE_PRIVATE).getString(name, null);
+                if (v == null) return "";
+                String[] p = v.split(":");
+                javax.crypto.Cipher ci = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding");
+                ci.init(javax.crypto.Cipher.DECRYPT_MODE, secKey(), new javax.crypto.spec.GCMParameterSpec(128, Base64.decode(p[0], Base64.NO_WRAP)));
+                return new String(ci.doFinal(Base64.decode(p[1], Base64.NO_WRAP)), java.nio.charset.StandardCharsets.UTF_8);
+            } catch (Exception e) {
+                return "";
+            }
+        }
+
+        @JavascriptInterface
+        public boolean secDel(String name) {
+            return app.getSharedPreferences("tf_secure", Context.MODE_PRIVATE).edit().remove(name).commit();
+        }
+
+        private static javax.crypto.SecretKey secKey() throws Exception {
+            java.security.KeyStore ks = java.security.KeyStore.getInstance("AndroidKeyStore");
+            ks.load(null);
+            final String alias = "tf_secret_v1";
+            if (!ks.containsAlias(alias)) {
+                javax.crypto.KeyGenerator kg = javax.crypto.KeyGenerator.getInstance(
+                        android.security.keystore.KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
+                kg.init(new android.security.keystore.KeyGenParameterSpec.Builder(alias,
+                        android.security.keystore.KeyProperties.PURPOSE_ENCRYPT | android.security.keystore.KeyProperties.PURPOSE_DECRYPT)
+                        .setBlockModes(android.security.keystore.KeyProperties.BLOCK_MODE_GCM)
+                        .setEncryptionPaddings(android.security.keystore.KeyProperties.ENCRYPTION_PADDING_NONE)
+                        .setKeySize(256)
+                        .build());
+                return kg.generateKey();
+            }
+            return ((java.security.KeyStore.SecretKeyEntry) ks.getEntry(alias, null)).getSecretKey();
+        }
+
         /** Async GET without CORS limits. Result: window.tfHttpCb(id, ok, data). b64=true returns base64 bytes. */
         @JavascriptInterface
         public void httpGet(final String id, final String url, final boolean b64) {
