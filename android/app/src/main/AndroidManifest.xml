@@ -46,6 +46,7 @@
             android:exported="false"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode" />
         <service android:name=".TFWorkService" android:exported="false" android:foregroundServiceType="dataSync" />
+        <service android:name=".TFKeepService" android:exported="false" android:foregroundServiceType="dataSync" />
         <service
             android:name=".UpdateJob"
             android:exported="false"

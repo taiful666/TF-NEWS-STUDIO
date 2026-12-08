@@ -4010,8 +4010,9 @@ async function aiThumb(){if(!scenes.length){alert('আগে স্ক্রি�
   const prompt=`You write YouTube thumbnail text for the Bangladeshi news channel "${settings.brand||''}" (use only this channel name if a channel is mentioned). Make people want to click, like the best Bangladeshi TV channels do — but stay 100% faithful to the facts (no fake or misleading claims).
 Stories in this video (in order):
 ${groups.map((g,i)=>`${i+1}. ${g[0]} — ${g[1].slice(0,300)}`).join('\n')}
+Each line must describe ONLY its own story (never mix facts of two stories).
 Reply with ONLY JSON:
-{"main":"<the single most clickable story in 2-5 strong Bangla words>","hl":"<1-2 words of main to colour yellow>","tag":"<1-2 word label: ব্রেকিং / বড় খবর / আজকের খবর / চাঞ্চল্যকর>","items":["<2-4 word punchy Bangla line for story 2>","<story 3>","<story 4>"]}`;
+{"mainIdx":<number of the single most clickable story>,"main":"<that story in 2-5 strong Bangla words>","hl":"<1-2 words of main to colour yellow>","tag":"<1-2 word label: ব্রেকিং / বড় খবর / আজকের খবর / চাঞ্চল্যকর>","lines":{"1":"<2-4 word punchy Bangla line for story 1>","2":"<story 2>","3":"<…one entry for every story number>"}}`;
   const b=$('#thAI');b.disabled=true;thSay('AI থাম্বনেইলের লেখা বানাচ্ছে…');
   try{const r=await callAI(prompt);const j=parseJSONLoose(r.txt);if(!j||!j.main)throw new Error('AI ঠিকমতো উত্তর দেয়নি, আবার চেষ্টা করুন');TH_.ai=Object.assign({},j,{key:newsKey()});TH_.title='';$('#thTitle').value='';save();thDraw();dirty=true;thSay('✔ নতুন লেখা বসানো হয়েছে।'+(r.cost?' '+costTxt(r.cost):''),true);}
   catch(e){thSay('✖ '+(e&&e.message||e));}b.disabled=false;}
@@ -4076,8 +4077,8 @@ window.tfSpeakText=tfSpeakText;
   • Numbers stay as Bangla digits with their unit (e.g. ৮৫ জন, ২৫ শতাংশ, ২০২৬ সালে) — the app shows them on screen as charts and itself reads them out in words.
   • Short, clear spoken sentences (max ~20 words) that sound natural for a Bangladeshi TV news reader.
 - Be brief: the reader pays per character. Keep the main news and the key facts only.`);
-  p=p.replace('"ticker":["...","..."]','"ticker":["...","..."],"thumb":{"main":"<2-5 word Bangla thumbnail headline for the most clickable story>","hl":"<1-2 words of main to colour yellow>","tag":"<1-2 word label, e.g. ব্রেকিং / বড় খবর / আজকের খবর>","items":["<2-4 word punchy line for story 2>","<... story 3>","<... story 4>"]}');
-  p=p.replace('- Also write 4-8 short ticker headlines','- Also write THUMBNAIL text like a top Bangladeshi TV channel YouTube thumbnail: "main" = the single most clickable story in 2-5 strong words (emotion, conflict, numbers, names people know); "items" = one 2-4 word line for each other story, in order. Punchy but 100% faithful to the facts — no fake claims, no misleading clickbait.\n- Also write 4-8 short ticker headlines');
+  p=p.replace('"ticker":["...","..."]','"ticker":["...","..."],"thumb":{"mainIdx":<number of the most clickable story, counting the # stories from 1>,"main":"<2-5 word Bangla thumbnail headline for THAT story only>","hl":"<1-2 words of main to colour yellow>","tag":"<1-2 word label, e.g. ব্রেকিং / বড় খবর / আজকের খবর>","lines":{"1":"<2-4 word punchy line for story 1 only>","2":"<story 2 only>","3":"<one entry per story>"}}');
+  p=p.replace('- Also write 4-8 short ticker headlines','- Also write THUMBNAIL text like a top Bangladeshi TV channel YouTube thumbnail: "main" = the single most clickable story in 2-5 strong words (emotion, conflict, numbers, names people know); "mainIdx" = the number of THAT story (count the # stories from 1); "lines" = one 2-4 word line for EVERY story, keyed by its own number ("1","2",…), each line only about its own story. Punchy but 100% faithful to the facts — no fake claims, no misleading clickbait.\n- Also write 4-8 short ticker headlines');
   return p;};}
 {const s=document.querySelector('#len option[value="auto"]');if(s)s.textContent='অটো — শুধু মূল খবর (সংক্ষেপে)';}
 
@@ -4901,30 +4902,54 @@ function thStories(){const ch=scenes.filter(s=>s.isChapter&&!s.special&&!isHeadS
   const allPics=g=>{const out=[];const add=im=>{if(im&&(im.naturalWidth||im.videoWidth)&&!out.includes(im))out.push(im);};g.forEach(s=>{try{add(scImg(s));}catch(e){}});try{if(g[0]&&typeof galleryFor==='function'&&(settings.newsGroups||[]).length)galleryFor(g[0]).forEach(i=>{const x=GALLERY[i];if(x&&x.kind!=='video')add(x.img);});}catch(e){}return out;};
   return groups.map((g,k)=>{const n=k+1,own=allPics(g.sc),up=THPIC[n]&&THPIC.key===newsKey()?THPIC[n]:null,pi=((TH_.picIdx||{})[n]|0);
     const pic=up||(own.length?own[pi%own.length]:picFor(g.sc));const tx=(TH_.txt||{})[n];
-    return {n,text:clean((g.c&&g.c.text)||(g.sc[0]&&(g.sc[0].hl||g.sc[0].text))||''),line:tx?clean(tx):'',raw:String((g.c&&g.c.raw)||''),pic,pics:own};});}
+    return {n,text:clean((g.c&&g.c.text)||(g.sc[0]&&(g.sc[0].hl||g.sc[0].text))||''),line:tx?clean(tx):'',raw:String((g.c&&g.c.raw)||''),full:g.sc.map(s=>clean(s.text)).join(' ').slice(0,1500),pic,pics:own};});}
 // photos the user gave for single thumbnail stories (kept per news, in the browser database)
 const THPIC={key:''};(async()=>{try{const v=await IDB.get('thPics');if(v&&v.key){THPIC.key=v.key;for(const [n,b] of Object.entries(v.pics||{})){THPIC[n]=await blobImg(b);}try{thDraw();}catch(e){}}}catch(e){}})();
 async function thSetPic(n,blob){const k=newsKey();let v=null;try{v=await IDB.get('thPics');}catch(e){}if(!v||v.key!==k){v={key:k,pics:{}};Object.keys(THPIC).forEach(x=>{if(x!=='key')delete THPIC[x];});}
   if(blob)v.pics[n]=blob;else delete v.pics[n];await IDB.set('thPics',v);THPIC.key=k;THPIC[n]=blob?await blobImg(blob):null;}
-function thAiLine(ai,n,isMain){if(!ai)return'';
-  if(ai.lines&&ai.lines[n])return clean(ai.lines[n]);
-  const am=+ai.mainIdx||1;                       // old format: "main" belongs to story mainIdx (default 1), items = the other stories in order
-  if(isMain&&n===am)return clean(ai.main||'');
-  if(Array.isArray(ai.items)){const others=[];for(let i=1;i<=20;i++)if(i!==am)others.push(i);const k=others.indexOf(n);if(k>=0&&ai.items[k]){const it=ai.items[k];return clean(typeof it==='object'?(it.t||it.text||''):it);}}
-  return '';}
+/* AI thumbnail text → the RIGHT story. The AI's own numbering is not trusted (it often writes "main" for the
+   most clickable story but numbers / orders the rest as if story 1 were the big one), so every AI line is
+   matched to the story whose words it shares; the number the AI gave only breaks ties. */
+const TH_STOP=new Set(['ও','এবং','করে','করা','হয়','হয়েছে','হলো','থেকে','নিয়ে','এই','সেই','বলে','আর','না','তার','এক','আজ','নতুন','খবর','পর','মধ্যে','জন্য','সঙ্গে','সাথে','জন','টি','দিন','কথা','বড়','হচ্ছে','দিয়ে','বিরুদ্ধে','আরও']);
+function thTok(s){return String(s||'').replace(/[0-9]/g,d=>'০১২৩৪৫৬৭৮৯'[d]).toLowerCase().split(/[^ঀ-৿‌‍a-z]+/).filter(w=>w&&(/^[০-৯]+$/.test(w)||w.length>=2)&&!TH_STOP.has(w));}
+function thTokEq(a,b){if(a===b)return true;if(/^[০-৯]+$/.test(a)||/^[০-৯]+$/.test(b))return false;const m=Math.min(a.length,b.length);if(m<3)return false;let p=0;while(p<m&&a[p]===b[p])p++;return p>=m||(p>=4&&p>=m*.7);}
+let THAI_C={ai:null,k:'',m:null};
+function thAiMap(ai,st){if(!ai||!st||!st.length)return null;
+  const k=JSON.stringify([ai.main,ai.mainIdx,ai.lines,ai.items])+'|'+st.map(x=>x.n+':'+String(x.text||'').slice(0,40)).join('|');
+  if(THAI_C.ai===ai&&THAI_C.k===k)return THAI_C.m;
+  const N=st.length,lines={},cand=[];
+  if(ai.lines&&typeof ai.lines==='object'){Object.keys(ai.lines).forEach(key=>{const t=clean(ai.lines[key]);if(t)cand.push({t,d:+key||0});});}
+  if(Array.isArray(ai.items)){const am=+ai.mainIdx||1,others=[];for(let i=1;i<=Math.max(N,20);i++)if(i!==am)others.push(i);
+    ai.items.forEach((it,j)=>{const t=clean(it&&typeof it==='object'?(it.t||it.text||''):it);if(t&&!cand.some(c=>c.t===t))cand.push({t,d:+((it&&typeof it==='object'&&it.n)||others[j])||0});});}
+  const toks=st.map(x=>thTok((x.text||'')+' '+(x.raw||'')+' '+(x.full||'')));
+  const score=t=>{const per=st.map(()=>0);thTok(t).forEach(w=>{const hit=toks.map(ts=>ts.some(v=>thTokEq(w,v)));const df=hit.filter(Boolean).length;if(df)hit.forEach((h,i)=>{if(h)per[i]+=1/df;});});return per;};
+  const S=cand.map(c=>score(c.t).map((v,i)=>v+(c.d===st[i].n?.3:0)));const usedC=new Set(),usedS=new Set();
+  for(;;){let b=null;S.forEach((row,ci)=>{if(usedC.has(ci))return;row.forEach((v,si)=>{if(!usedS.has(si)&&(!b||v>b.v))b={ci,si,v};});});
+    if(!b||b.v<.5)break;usedC.add(b.ci);usedS.add(b.si);lines[st[b.si].n]=cand[b.ci].t;}
+  cand.forEach((c,ci)=>{if(usedC.has(ci))return;const si=st.findIndex(x=>x.n===c.d);if(si>=0&&!usedS.has(si)){usedS.add(si);usedC.add(ci);lines[c.d]=c.t;}});
+  const main=clean(ai.main||'');let mainIdx=0;
+  if(main){const p=score(main+' '+clean(ai.hl||'')).map((v,i)=>v+((+ai.mainIdx||0)===st[i].n?.3:0));let bi=-1;p.forEach((v,i)=>{if(bi<0||v>p[bi])bi=i;});
+    const di=st.findIndex(x=>x.n===+ai.mainIdx);   // the number the AI gave wins unless the words clearly point to another story
+    if(bi>=0&&p[bi]>=.5&&(di<0||p[bi]-p[di]>=1))mainIdx=st[bi].n;
+    else if(di>=0)mainIdx=st[di].n;
+    else{const free=st.filter(x=>!lines[x.n]);mainIdx=free.length===1?free[0].n:1;}}
+  else if(+ai.mainIdx>=1&&+ai.mainIdx<=N)mainIdx=+ai.mainIdx;
+  const m={lines,mainIdx,main,hl:clean(ai.hl||'')};THAI_C={ai,k,m};return m;}
+function thAiLine(am,n,big){if(!am)return'';return (big&&am.mainIdx===n&&am.main)||am.lines[n]||(am.mainIdx===n?am.main:'')||'';}
 function thData(){const st=thStories();
-  const ai=(TH_.ai&&TH_.ai.key===newsKey())?TH_.ai:null;
+  const ai=(TH_.ai&&TH_.ai.key===newsKey())?TH_.ai:null;const am=thAiMap(ai,st);
   // the big story: chosen by the user, else the one AI picked, else story 1 — its OWN photo always goes with it
-  let mi=+TH_.mainIdx||(ai&&+ai.mainIdx)||1;if(mi<1||mi>st.length)mi=1;const M=st[mi-1]||{n:1,text:'',raw:'',pic:null};
+  let mi=+TH_.mainIdx||(am&&am.mainIdx)||1;if(mi<1||mi>st.length)mi=1;const M=st[mi-1]||{n:1,text:'',raw:'',pic:null};
   let others=st.filter(x=>x.n!==mi);const ord=Array.isArray(TH_.order)?TH_.order:[];if(ord.length)others=others.slice().sort((a,b)=>{const ia=ord.indexOf(a.n),ib=ord.indexOf(b.n);return (ia<0?99+a.n:ia)-(ib<0?99+b.n:ib);});
-  const head=clean(TH_.title)||M.line||thAiLine(ai,mi,true)||M.text||clean(settings.brand)||'আজকের খবর';
-  let hl='';if(!TH_.title){const src=(ai&&ai.hl&&(+ai.mainIdx||1)===mi&&ai.hl)||((M.raw.match(/\*([^*]+)\*/)||[])[1]);if(src)hl=clean(src);}
-  const items=others.slice(0,3).map(x=>x.line||thAiLine(ai,x.n,false)||shortText(x.text,60));
+  let T0=clean(TH_.title);if(T0){if(!TH_.titleFor)TH_.titleFor=mi;if(TH_.titleFor!==mi)T0='';}else if(TH_.titleFor)TH_.titleFor=0;   // a typed big title stays with the story it was typed for
+  const head=T0||M.line||thAiLine(am,mi,true)||M.text||clean(settings.brand)||'আজকের খবর';
+  let hl='';if(!T0){const src=(am&&am.hl&&am.mainIdx===mi&&!M.line&&am.hl)||((M.raw.match(/\*([^*]+)\*/)||[])[1]);if(src)hl=clean(src);}
+  const items=others.slice(0,3).map(x=>x.line||thAiLine(am,x.n,false)||shortText(x.text,60));
   const itemPics=others.slice(0,3).map(x=>x.pic);   // index i of items and itemPics is the SAME story
   let main=M.pic;
   if(!main&&!(settings.newsGroups||[]).length&&st.length<=1)GALLERY.some(g=>{if(g.kind!=='video'&&g.img){main=g.img;return true;}return false;}); // single manual story only
   const tag=clean(TH_.badge)||clean(ai&&ai.tag)||'ব্রেকিং নিউজ';
-  return{head,hl,tag,count:Math.max(st.length,1),items,itemPics,main,mainIdx:mi,stories:st,order:others.map(x=>x.n)};}
+  return{head,hl,tag,count:Math.max(st.length,1),items,itemPics,main,mainIdx:mi,stories:st,order:others.map(x=>x.n),lines:Object.fromEntries(st.map(x=>[x.n,x.n===mi?head:(x.line||thAiLine(am,x.n,false)||shortText(x.text,60))]))};}
 window.tfThStories=thStories;window.tfThData=thData;window.tfThDraw=(c,w,h)=>drawThumb(c,w,h);window.tfThSet=(k,v)=>{TH_[k]=v;try{save();}catch(e){}try{thDraw();}catch(e){}};
 function cover(c,im,x,y,w,h,zoom=1){const iw=im.naturalWidth||im.videoWidth||im.width,ih=im.naturalHeight||im.videoHeight||im.height;if(!iw||!ih)return;const s=Math.max(w/iw,h/ih)*zoom;const dw=iw*s,dh=ih*s;c.drawImage(im,x+(w-dw)/2,y+(h-dh)/2,dw,dh);}
 function wrapT(c,text,maxW,size,maxLines){c.font=`800 ${size}px ${FONT}`;const words=String(text).replace(/([-–—\/])(?=\S)/g,'$1 ').split(/\s+/).filter(Boolean).map(w=>w.replace(/ $/,''));const lines=[];let cur='';const j=(a,b)=>a?(/[-–—\/]$/.test(a)?a+b:a+' '+b):b;for(const w of words){if(c.measureText(w).width>maxW)return null;const t=j(cur,w);if(c.measureText(t).width>maxW&&cur){lines.push(cur);cur=w;}else cur=t;}if(cur)lines.push(cur);return lines.length<=maxLines?lines:null;}
@@ -4984,7 +5009,7 @@ function drawThumb(c,w,h){
   c.restore();}
 function rrC(c,x,y,w,h,r){c.beginPath();c.roundRect?c.roundRect(x,y,w,h,r):c.rect(x,y,w,h);}
 window.tfThStories=thStories;window.tfThData=()=>thData();window.tfThDraw=(c,w,h)=>drawThumb(c,w,h);window.thSetPic=thSetPic;
-window.tfThSet=(k,v)=>{TH_[k]=v;try{save();}catch(e){}redraw();try{dirty=true;}catch(e){}};
+window.tfThSet=(k,v)=>{if(k==='title'){let mi=1;try{mi=thData().mainIdx||1;}catch(e){}TH_.txt=Object.assign({},TH_.txt);const t=String(v||'').replace(/\s+/g,' ').trim();if(t)TH_.txt[mi]=t;else delete TH_.txt[mi];TH_.title='';TH_.titleFor=0;k='txt';v=TH_.txt;}TH_[k]=v;try{save();}catch(e){}redraw();try{dirty=true;}catch(e){}};
 const thS=()=>(TH_.pos==='start'||TH_.pos==='both')?+TH_.ds||0:0,thE=()=>(TH_.pos==='end'||TH_.pos==='both')?+TH_.de||0:0;
 const inThumbM=t=>scenes.length&&((thS()>0&&t<thS())||(thE()>0&&t>=total-thE()));
 const _ra=renderAt;renderAt=function(t){if(inThumbM(t)){mctx.save();mctx.setTransform(1,0,0,1,0,0);try{drawThumb(mctx,cv.width,cv.height);}finally{mctx.restore();}try{if(typeof duckFrame==='function')duckFrame();}catch(e){}return;}return _ra.apply(this,arguments);};
@@ -4999,6 +5024,8 @@ setInterval(()=>{if(onScreen('thumb')||onScreen('export'))redraw();},700);
 const dl=document.getElementById('thDl');if(dl)dl.onclick=()=>{const[w,h]=thSize();const c2=document.createElement('canvas');c2.width=w;c2.height=h;drawThumb(c2.getContext('2d'),w,h);
   const name=(settings.brand||'TF-News').replace(/[^\wঀ-৿-]+/g,'-')+'-thumbnail-'+new Date().toISOString().slice(0,16).replace(/[:T]/g,'-')+'.jpg';
   const save2=q=>c2.toBlob(b=>{if(!b){alert('থাম্বনেইল বানানো যায়নি।');return;}if(b.size>1.9*1024*1024&&q>.6)return save2(q-.08);deliverBlob(b,name,'image/jpeg',false);},'image/jpeg',q);save2(.92);};
+/* older code paths (the fade from thumbnail into the video, the first thumbnail screen) draw with the same story-matched thumbnail */
+try{window.drawThumb=drawThumb;window.thData=thData;window.thDraw=redraw;window.tfThumb=redraw;}catch(e){}
 }catch(e){console.error('thumb port',e)}})();
 /* Desktop video look for TF News Studio (runs inside the video editor page, desktop version only).
    - the opening "এই মুহূর্তের প্রধান শিরোনাম" part has no story numbers (numbers start with the detailed news)
@@ -5375,6 +5402,9 @@ const dl=document.getElementById('thDl');if(dl)dl.onclick=()=>{const[w,h]=thSize
     '.tfThBig .r,.tfThRow .r{display:flex;gap:6px;flex-wrap:wrap;align-items:center}',
     '.tfThRow{display:grid;grid-template-columns:96px 1fr;gap:10px;align-items:center;padding:8px;border:1px solid #E6E8EC;border-radius:14px;margin-bottom:8px}',
     '.tfThRow .f,.tfThBig .f{display:flex;flex-direction:column;gap:6px}',
+    '.tfThHelp{margin:0 0 10px;font-size:13.5px;color:#67635C;line-height:1.5}.tfThRow .pc{position:relative}.tfThRow .no{position:absolute;left:6px;top:6px;background:#E5391B;color:#fff;font-weight:800;font-size:14px;border-radius:7px;padding:1px 8px}',
+    '.tfThRow.big{grid-template-columns:1fr;border-color:#E5391B;border-width:2px}.tfThRow.off{opacity:.55}.tfThRow .role{font-size:12.5px;font-weight:700;color:#67635C}',
+    '.tfThRow textarea{width:100%;box-sizing:border-box;border:1.5px solid #E4DED4;border-radius:10px;padding:8px 10px;font:inherit;font-size:16px;font-weight:600;line-height:1.4;resize:vertical}.tfThRow.big textarea{font-size:18px}.tfThRow button[disabled]{opacity:.35}',
     '.tfMedGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:10px 0}',
     '.tfMedGrid .m{position:relative;aspect-ratio:16/10;border-radius:9px;overflow:hidden;background:#EEF0F3}',
     '.tfMedGrid .m img,.tfMedGrid .m video{width:100%;height:100%;object-fit:cover;display:block}',
@@ -5437,38 +5467,53 @@ const dl=document.getElementById('thDl');if(dl)dl.onclick=()=>{const[w,h]=thSize
   function thumbEditor() {
     if (!scenes.length) { say('আগে দৃশ্য বানান'); return; }
     const { bd } = dialog('tfThEd', 'থাম্বনেইল');
+    const TH = () => settings.th || (settings.th = {});
+    const seqOf = (d) => [d.mainIdx].concat(d.order || []);
+    // put the stories in this order: 1st = the big one, next 3 = the small ones below, the rest are not shown
+    const setSeq = (seq) => { const th = TH(); th.mainIdx = seq[0]; th.order = seq.slice(1); window.tfThSet('order', th.order); refreshTh(); paint(); };
+    const ROLE = (i) => i === 0 ? 'বড় খবর' : i <= 3 ? 'নিচে ' + bn(i + 1) : 'থাম্বনেইলে নেই';
     const paint = () => {
-      const d = window.tfThData(), stz = window.tfThStories(), TH = settings.th || {};
-      const others = (d.order || []).map((n) => stz.find((x) => x.n === n)).filter(Boolean).slice(0, 3);
-      const opt = (sel) => stz.map((x) => '<option value="' + x.n + '"' + (x.n === sel ? ' selected' : '') + '>' + bn(x.n) + '. ' + esc((x.line || x.text || '').slice(0, 44)) + '</option>').join('');
-      bd.innerHTML = '<div class="tfThBig"><canvas data-pic="' + d.mainIdx + '"></canvas><div class="f">'
-        + (stz.length > 1 ? '<select data-a="main">' + opt(d.mainIdx) + '</select>' : '')
-        + '<input type="text" data-a="title" placeholder="বড় শিরোনাম" value="' + esc(TH.title || '') + '">'
-        + '<div class="r"><button class="s p" data-a="pic" data-n="' + d.mainIdx + '">ছবি বদলান</button><button class="s" data-a="nopic" data-n="' + d.mainIdx + '">আগের ছবি</button></div></div></div>'
-        + others.map((x, i) => '<div class="tfThRow"><canvas data-pic="' + x.n + '"></canvas><div class="f">'
-          + '<input type="text" data-a="txt" data-n="' + x.n + '" placeholder="লেখা" value="' + esc(((TH.txt || {})[x.n]) || d.items[i] || '') + '">'
-          + '<div class="r"><button class="s" data-a="pic" data-n="' + x.n + '">ছবি</button><button class="s" data-a="big" data-n="' + x.n + '">বড় করুন</button><button class="s" data-a="up" data-n="' + x.n + '">↑</button><button class="s" data-a="down" data-n="' + x.n + '">↓</button></div></div></div>').join('');
-      drawPic(bd.querySelector('.tfThBig canvas'), d.main, 640, 360);
-      bd.querySelectorAll('.tfThRow canvas').forEach((c, i) => drawPic(c, d.itemPics[i], 192, 120));
+      const d = window.tfThData(), stz = window.tfThStories(), seq = seqOf(d), th = TH();
+      const lineOf = (n) => (d.lines && d.lines[n]) || '';
+      bd.innerHTML = '<p class="tfThHelp">প্রতিটা খবরের লেখা আর ছবি একসাথে থাকে। ↑ ↓ দিয়ে জায়গা বদলান, "বড় করুন" চাপলে সেটা উপরে বড় হয়ে যাবে। লেখায় চাপ দিয়ে নিজের মতো বদলান।</p>'
+        + seq.map((n, i) => {
+          const x = stz.find((s) => s.n === n); if (!x) return '';
+          const own = !!(th.txt && th.txt[n]);
+          return '<div class="tfThRow' + (i === 0 ? ' big' : '') + (i > 3 ? ' off' : '') + '" data-n="' + n + '">'
+            + '<div class="pc"><canvas data-pic="' + n + '"></canvas><span class="no">' + bn(i + 1) + '</span></div><div class="f">'
+            + '<div class="role">' + ROLE(i) + ' · খবর ' + bn(n) + '</div>'
+            + '<textarea rows="2" data-a="txt" data-n="' + n + '" placeholder="' + esc(shortText(x.text || '', 40)) + '">' + esc(lineOf(n)) + '</textarea>'
+            + '<div class="r">'
+            + (i > 0 ? '<button class="s p" data-a="big" data-n="' + n + '">বড় করুন</button>' : '')
+            + '<button class="s" data-a="up" data-n="' + n + '"' + (i === 0 ? ' disabled' : '') + ' aria-label="উপরে">↑</button>'
+            + '<button class="s" data-a="down" data-n="' + n + '"' + (i === seq.length - 1 ? ' disabled' : '') + ' aria-label="নিচে">↓</button>'
+            + '<button class="s" data-a="pic" data-n="' + n + '">ছবি বদলান</button>'
+            + ((x.pics || []).length > 1 ? '<button class="s" data-a="next" data-n="' + n + '">পরের ছবি</button>' : '')
+            + (own ? '<button class="s" data-a="auto" data-n="' + n + '">অটো লেখা</button>' : '')
+            + '</div></div></div>';
+        }).join('')
+        + '<div class="r" style="margin-top:6px"><button class="s" data-a="reset">সব আগের মতো (অটো)</button></div>';
+      bd.querySelectorAll('canvas[data-pic]').forEach((c, i) => { const x = stz.find((s) => s.n === +c.dataset.pic); drawPic(c, x && x.pic, i === 0 ? 640 : 192, i === 0 ? 360 : 120); });
     };
     const changePic = async (n) => { const [f] = await pickFiles('image/*', false); if (!f) return; try { await window.thSetPic(n, await shrinkImage(f)); } catch (e) { say('ছবিটি খোলা যায়নি'); return; } refreshTh(); paint(); };
     bd.addEventListener('click', async (e) => {
       const c = e.target.closest('canvas[data-pic]'); if (c) return changePic(+c.dataset.pic);
-      const b = e.target.closest('button[data-a]'); if (!b) return; const a = b.dataset.a, n = +b.dataset.n;
+      const b = e.target.closest('button[data-a]'); if (!b || b.disabled) return; const a = b.dataset.a, n = +b.dataset.n;
       if (a === 'pic') return changePic(n);
-      if (a === 'nopic') { try { await window.thSetPic(n, null); } catch (x) {} refreshTh(); paint(); return; }
-      if (a === 'big') { window.tfThSet('mainIdx', n); refreshTh(); paint(); return; }
-      if (a === 'up' || a === 'down') { const d = window.tfThData(), ord = (d.order || []).slice(), i = ord.indexOf(n), j = i + (a === 'up' ? -1 : 1); if (i >= 0 && j >= 0 && j < ord.length) { [ord[i], ord[j]] = [ord[j], ord[i]]; window.tfThSet('order', ord); } refreshTh(); paint(); }
+      if (a === 'reset') { const th = TH(); th.mainIdx = 0; th.order = []; th.txt = {}; th.title = ''; th.titleFor = 0; th.picIdx = {}; window.tfThSet('order', []); refreshTh(); paint(); return; }
+      if (a === 'auto') { const o = Object.assign({}, TH().txt || {}); delete o[n]; TH().title = ''; window.tfThSet('txt', o); refreshTh(); paint(); return; }
+      if (a === 'next') { const o = Object.assign({}, TH().picIdx || {}); o[n] = (o[n] | 0) + 1; try { await window.thSetPic(n, null); } catch (x) {} window.tfThSet('picIdx', o); refreshTh(); paint(); return; }
+      const seq = seqOf(window.tfThData()), i = seq.indexOf(n); if (i < 0) return;
+      if (a === 'big') { seq.splice(i, 1); seq.unshift(n); setSeq(seq); return; }
+      if (a === 'up' || a === 'down') { const j = i + (a === 'up' ? -1 : 1); if (j < 0 || j >= seq.length) return; [seq[i], seq[j]] = [seq[j], seq[i]]; setSeq(seq); }
     });
-    bd.addEventListener('change', (e) => { const s = e.target.closest('select[data-a=main]'); if (s) { window.tfThSet('mainIdx', +s.value); refreshTh(); paint(); } });
     let tmr = null;
     bd.addEventListener('input', (e) => {
-      const i = e.target; clearTimeout(tmr);
+      const i = e.target; if (i.dataset.a !== 'txt') return; clearTimeout(tmr);
       tmr = setTimeout(() => {
-        if (i.dataset.a === 'title') window.tfThSet('title', i.value);
-        else if (i.dataset.a === 'txt') { const o = Object.assign({}, (settings.th && settings.th.txt) || {}); o[i.dataset.n] = i.value; window.tfThSet('txt', o); }
-        refreshTh(); const d = window.tfThData(); drawPic(bd.querySelector('.tfThBig canvas'), d.main, 640, 360);
-      }, 250);
+        const n = i.dataset.n, v = i.value.replace(/\s+/g, ' ').trim(), o = Object.assign({}, TH().txt || {});
+        if (v) o[n] = v; else delete o[n]; TH().title = ''; window.tfThSet('txt', o); refreshTh();
+      }, 300);
     });
     paint();
   }
@@ -5512,6 +5557,17 @@ const dl=document.getElementById('thDl');if(dl)dl.onclick=()=>{const[w,h]=thSize
     host.appendChild(b);
   }
   placePvBtns(); setTimeout(placePvBtns, 1500);
+  /* the thumbnail screen: one clear button to reorder stories, make any one big, change its text / picture */
+  function placeThBtn() {
+    const c = D.getElementById('thCv'); if (!c || D.getElementById('tfThOrderBtn')) return;
+    const anchor = c.closest('.thprev') || c;
+    const b = D.createElement('button'); b.type = 'button'; b.id = 'tfThOrderBtn'; b.className = 'btn';
+    b.style.cssText = 'display:block;width:100%;margin:10px 0 2px';
+    b.textContent = '↕ খবরের ক্রম, লেখা ও ছবি বদলান';
+    b.onclick = () => thumbEditor();
+    anchor.after(b);
+  }
+  placeThBtn(); setTimeout(placeThBtn, 1500);
 })();
 
 try{if(scenes.length)build(true);}catch(e){}

@@ -58,6 +58,8 @@ public class MainActivity extends Activity {
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
 
     private WebView web;
+    /* a dark "opening…" screen over the page while it loads, instead of a long blank white screen */
+    private View splash;
     private ValueCallback<Uri[]> fileCallback;
     private PermissionRequest pendingPermission;
 
@@ -97,7 +99,14 @@ public class MainActivity extends Activity {
             // keep the page alive while Gemini (or another app) is in front, so coming back is instant
             web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
         } catch (Exception e) { }
-        setContentView(web);
+        android.widget.FrameLayout root = new android.widget.FrameLayout(this);
+        root.addView(web, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        if (!reuse) {
+            splash = makeSplash();
+            root.addView(splash, new android.widget.FrameLayout.LayoutParams(-1, -1));
+            root.postDelayed(this::hideSplash, 20000);   // never stay on it for ever
+        }
+        setContentView(root);
 
         final WebViewAssetLoader loader = new WebViewAssetLoader.Builder()
                 .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(getApplicationContext()))
@@ -120,6 +129,12 @@ public class MainActivity extends Activity {
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 return loader.shouldInterceptRequest(request.getUrl());
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                // the page is drawn: let it paint once more, then fade the opening screen away
+                view.postDelayed(MainActivity.this::hideSplash, 350);
             }
 
             @Override
@@ -245,7 +260,53 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        TFKeepService.stop(this);
+        if (web != null) {
+            try { web.onResume(); web.resumeTimers(); } catch (Throwable e) { }
+        }
         Updater.resumePending(this);
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        // going to Gemini / another app: keep this app (and its page) alive, so coming back is instant
+        if (!isFinishing() && !isChangingConfigurations() && !exportRunning()) TFKeepService.start(getApplicationContext());
+    }
+
+    private View makeSplash() {
+        android.widget.LinearLayout l = new android.widget.LinearLayout(this);
+        l.setOrientation(android.widget.LinearLayout.VERTICAL);
+        l.setGravity(android.view.Gravity.CENTER);
+        l.setBackgroundColor(0xFF0B0E1A);
+        l.setClickable(true);
+        android.widget.TextView t = new android.widget.TextView(this);
+        t.setText("TF News Studio");
+        t.setTextColor(0xFFFFFFFF);
+        t.setTextSize(24);
+        t.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        l.addView(t);
+        android.widget.ProgressBar pb = new android.widget.ProgressBar(this);
+        android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams(-2, -2);
+        lp.topMargin = (int) (24 * getResources().getDisplayMetrics().density);
+        l.addView(pb, lp);
+        android.widget.TextView t2 = new android.widget.TextView(this);
+        t2.setText("খোলা হচ্ছে… আপনার কাজ সেভ করা আছে");
+        t2.setTextColor(0xFFB8BCC8);
+        t2.setTextSize(15);
+        android.widget.LinearLayout.LayoutParams lp2 = new android.widget.LinearLayout.LayoutParams(-2, -2);
+        lp2.topMargin = lp.topMargin;
+        l.addView(t2, lp2);
+        return l;
+    }
+
+    private void hideSplash() {
+        final View v = splash;
+        if (v == null) return;
+        splash = null;
+        v.animate().alpha(0f).setDuration(200).withEndAction(() -> {
+            try { ((android.view.ViewGroup) v.getParent()).removeView(v); } catch (Throwable e) { }
+        }).start();
     }
 
     @Override
@@ -256,8 +317,9 @@ public class MainActivity extends Activity {
                 android.view.ViewGroup p = (android.view.ViewGroup) sWeb.getParent();
                 if (p != null) p.removeView(sWeb);
             } catch (Exception e) { }
-            if (exportRunning() || isChangingConfigurations()) {
-                // the video is still being made: keep the page running without a screen
+            if (exportRunning() || isChangingConfigurations() || !isFinishing()) {
+                // a video is being made, or Android only closed the screen (the user did not leave the app):
+                // keep the page running without a screen, so opening the app again is instant (no reload)
                 try { sCtx.setBaseContext(getApplicationContext()); } catch (Exception e) { }
             } else {
                 try { sWeb.destroy(); } catch (Exception e) { }
