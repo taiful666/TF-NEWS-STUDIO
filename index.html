@@ -1312,7 +1312,13 @@ function chrome16(sc,T,dark){
   if(settings.style==='news'&&sc.type!=='breaking'&&sc.type!=='intro'){const ds=LIVE?bnClock():(settings.date||'');if(ds){const w=tw(ds,24,600)+66;rr(rx-w,58,w,42,4,ink);if(Math.floor(T*1.5)%2===0)circ(rx-w+24,79,7,C.red);text(ds,rx-w+42,88,24,dark?C.night:C.paper,'left',600);}}
   if(!settings.ticker){[ink,C.blue,C.red,faint].forEach((c,i)=>rect(80+i*20,H-52,14,14,c));if(settings.brand)mono(settings.brand.toUpperCase(),W-80,H-40,20,faint,'right');}
 }
-function paperSub(s,cx,yC,maxW,size0,maxLines,sc,t){if(!s)return;sc=sc||{};const lt=t!=null?subProg(sc,t):9;
+function paperSub(s,cx,yC,maxW,size0,maxLines,sc,t,bare){if(!s)return;sc=sc||{};const lt=t!=null?subProg(sc,t):9;
+  if(bare){let size=size0,lines=wrapLines(s,maxW,size,700);while(lines.length>maxLines&&size>32){size-=3;lines=wrapLines(s,maxW,size,700);}
+    const lh=size*1.36,ease=x=>1-Math.pow(1-Math.max(0,Math.min(1,x)),3),y0=yC-(lines.length*lh)/2+size*.92;ctx.save();
+    lines.forEach((l,i)=>{const p=ease((lt-.08-i*.12)/.35);if(p<=0)return;ctx.globalAlpha=p;const lab=i===0&&/^সারসংক্ষেপ:/.test(l);
+      if(lab){const a='সারসংক্ষেপ:',rest=l.slice(a.length);const wa=tw(a,size,700),wr=tw(rest,size,700),x=cx-(wa+wr)/2;text(a,x,y0+i*lh+(1-p)*14,size,C.red,'left',700);text(rest,x+wa,y0+i*lh+(1-p)*14,size,'#16161A','left',700);}
+      else text(l,cx,y0+i*lh+(1-p)*14,size,'#16161A','center',700);});
+    ctx.restore();return;}
   let size=size0,lines=wrapLines(s,maxW,size,700);while(lines.length>maxLines&&size>30){size-=3;lines=wrapLines(s,maxW,size,700);}
   const lh=size*1.38,padX=size*.75,padY=size*.5,bw=Math.min(maxW+padX*2,Math.max(...lines.map(l=>tw(l,size,700)))+padX*2),bh=lines.length*lh+padY*2-size*.38;
   const v=(sc.seed||0)%3,ease=x=>1-Math.pow(1-Math.max(0,Math.min(1,x)),3),a0=ease(lt/.28);
@@ -1347,7 +1353,7 @@ function composeV(sc,T,t){
   const tkH=MH>1500?78:60;const tkY=MH>1500?MH-250:MH-tkH;
   if(settings.ticker)drawTicker(0,tkY,MW,tkH,LIVE?performance.now()/1000:T);
   const by0=top+sh+20,by1=(settings.ticker?tkY:MH)-20;
-  if(settings.subs&&!sc.isChapter&&!LIVE){const s=subAt(sc,t);if(s){let size=MH>1500?62:48;let lines=wrapLines(s,MW-120,size,600);while(lines.length>3&&size>34){size-=4;lines=wrapLines(s,MW-120,size,600);}if(settings.paperSub!==false){paperSub(s,MW/2,(by0+by1)/2,MW-150,size,3,sc,t);}else{const lh=size*1.45;const y0=(by0+by1)/2-(lines.length*lh)/2+size;lines.forEach((l,i)=>{const w=tw(l,size,600);rr(MW/2-w/2-26,y0+i*lh-size-6,w+52,size+30,6,'#141416');text(l,MW/2,y0+i*lh+4,size,'#fff','center',600);});rect(MW/2-tw(lines[0],size,600)/2-26,y0-size-6,8,size+30,C.red);}}}
+  if(settings.subs&&!sc.isChapter&&!LIVE){const s=subAt(sc,t);if(s){let size=MH>1500?62:48;let lines=wrapLines(s,MW-120,size,600);while(lines.length>3&&size>34){size-=4;lines=wrapLines(s,MW-120,size,600);}if(settings.paperSub!==false){paperSub(s,MW/2,(by0+by1)/2,MW-110,size,4,sc,t,true);}else{const lh=size*1.45;const y0=(by0+by1)/2-(lines.length*lh)/2+size;lines.forEach((l,i)=>{const w=tw(l,size,600);rr(MW/2-w/2-26,y0+i*lh-size-6,w+52,size+30,6,'#141416');text(l,MW/2,y0+i*lh+4,size,'#fff','center',600);});rect(MW/2-tw(lines[0],size,600)/2-26,y0-size-6,8,size+30,C.red);}}}
   else if(!sc.isChapter&&LIVE&&by1-by0>80){mono('সর্বশেষ খবর · '+bnClock(),MW/2,(by0+by1)/2,26,C.mid,'center');}
   if(MH>1500&&settings.ticker){const fy=tkY+tkH+70;text(settings.brand?('সাবস্ক্রাইব / ফলো করুন: '+settings.brand):'',MW/2,fy,30,C.mid,'center',600);}
   ctx=sctx;
@@ -8250,9 +8256,10 @@ const firstW=(x,n)=>cl(x).split(' ').slice(0,n).map(norm).join('');
 if(typeof buildScriptPrompt==='function'){const _b=buildScriptPrompt;buildScriptPrompt=function(){let p=_b.apply(this,arguments);
   const add=`ON-SCREEN TEXT (very important — many viewers watch WITHOUT sound and must understand the news only by reading):
 Add to the SAME JSON object a key "screen": one entry per "# " section of the script, in the same order:
-"screen":[{"section":"<the exact # heading text>","headline":"<complete, clear headline of 6-12 words that tells the news by itself>","summary":"<ONE complete sentence (max 90 characters) that sums up this story>","cards":[{"start":"<the first 3 words of the narration paragraph>","tag":"<2-4 word complete phrase to show on the photo, max 22 characters, e.g. '৩ ঘণ্টা আটকে গাড়ি'>","point":"<the main fact of that paragraph as ONE complete, simple sentence, max 80 characters, ending with ।>"}]}]
+"screen":[{"section":"<the exact # heading text>","headline":"<complete, clear headline of 6-12 words that tells the news by itself>","summary":"<ONE complete sentence (max 90 characters) that sums up this story>","keys":["<key point 1, a complete short phrase, max 38 characters>","<key point 2>","<key point 3 (optional)>"],"cards":[{"start":"<the first 3 words of the narration paragraph>","tag":"<2-4 word complete phrase to show on the photo, max 22 characters, e.g. '৩ ঘণ্টা আটকে গাড়ি'>","point":"<the main fact of that paragraph as ONE complete, simple sentence, max 80 characters, ending with ।>"}]}]
 - "cards": exactly one card per narration paragraph (blank-line separated) of that section, same order. Engagement lines (like / comment / subscribe / follow) get a card too: their point is that same line, shortened.
 - Every headline, tag, point and summary must be a complete, meaningful phrase or sentence. Never a single random word, never a sentence cut in the middle, never "…", no abbreviations.
+- "keys": the 2-3 most important things of the story (who / what / how many / what next), each a complete short phrase of max 38 characters, e.g. "৩ ঘণ্টা আটকে ছিল গাড়ি". They are shown small, line by line, on the picture as the story's main points.
 - Use only facts from the script. Points must not repeat each other; together they tell the whole story in order.`;
   p=p.indexOf('\nRAW TEXT:')>=0?p.replace('\nRAW TEXT:','\n'+add+'\n\nRAW TEXT:'):p+'\n\n'+add;return p;};}
 /* 2) the answer */
@@ -8293,10 +8300,44 @@ function apply(list){const S=settings.screen;list.forEach(sc=>{delete sc.readTxt
   const ENG=/কমেন্ট|লাইক|সাবস্ক্রাইব|ফলো করুন|শেয়ার করুন/;
   const last=new Map();list.forEach((sc,i)=>{if(!sc.isChapter&&!sc.special&&story.has(sc.chapterNo)&&!ENG.test(sc.readTxt||sc.text))last.set(sc.chapterNo,i);});
   last.forEach((i,ch)=>{const st=story.get(ch);if(st&&st.summary&&!list[i].headBlock)list[i].readSum=end(st.summary);});
+  // main points of the story, shown small on the picture, one more line with every scene
+  const seen={};list.forEach(sc=>{delete sc.keys;delete sc.keyN;if(sc.isChapter||sc.special||sc.headBlock)return;const st=story.get(sc.chapterNo);if(!st||!Array.isArray(st.keys))return;
+    const ks=st.keys.map(cl).filter(Boolean).slice(0,3);if(!ks.length||hdCh.has(sc.chapterNo))return;seen[sc.chapterNo]=(seen[sc.chapterNo]||0)+1;sc.keys=ks;sc.keyN=seen[sc.chapterNo];});
+  last.forEach(i=>{if(list[i].keys)list[i].keyN=list[i].keys.length;});   // all of them by the summary
   // bottom text: the whole point (and the summary), never cut into pieces
   list.forEach(sc=>{if(!sc.scrOn)return;const a=[];if(sc.readTxt)a.push(sc.readTxt);if(sc.readSum)a.push('সারসংক্ষেপ: '+sc.readSum);if(a.length)sc.subs=a;});
   return list;}
 window.tfScreenApply=apply;
+const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
+function rr2(c,x,y,w,h,r){c.beginPath();if(c.roundRect)c.roundRect(x,y,w,h,r);else c.rect(x,y,w,h);}
+function wrapC(c,s,maxW){const ws=s.split(' ');const out=[];let cur='';ws.forEach(w=>{const n=cur?cur+' '+w:w;if(cur&&c.measureText(n).width>maxW){out.push(cur);cur=w;}else cur=n;});if(cur)out.push(cur);return out;}
+function drawKeys(T){
+  const tt=Math.min(T,Math.max(0,total-.001));const sc=scenes[sceneAt(tt)];if(!sc||!sc.keys||!sc.keyN)return;
+  const t=tt-sc.start;const A=(typeof ASPECTS!=='undefined'&&ASPECTS[settings.aspect])||[1920,1080];const MW=A[0],MH=A[1],wide=MW>MH;
+  const c=mctx;c.save();c.setTransform(Q,0,0,Q,0,0);c.textAlign='left';c.shadowBlur=0;
+  let x,yB,yT,maxW,fs,ts;
+  if(!wide&&MH>MW){const sh=Math.round(1080*MW/1920),top=Math.round((MH-sh)*(MH>1500?.42:.45));fs=MH>1500?34:26;ts=MH>1500?24:19;maxW=Math.round(MW*.66);x=22;yT=top+20;yB=(sc.shot&&sc.shot!=='field')?null:top+sh-22;}   // studio shot: top, clear of the reader's caption strip
+  else{fs=wide?28:24;ts=wide?20:18;maxW=wide?560:Math.round(MW*.5);x=MW-maxW-(wide?60:28);yT=wide?120:90;yB=null;}
+  c.font='700 '+fs+'px '+FONT;const pad=fs*.6,lh=fs*1.32;
+  const ks=sc.keys.slice(0,sc.keyN);const L=ks.map(k=>wrapC(c,k,maxW-pad*2-fs*.9));
+  const nLines=L.reduce((a,b)=>a+b.length,0);const head=ts*1.7;const bh=pad*2+head+nLines*lh;
+  const bw=Math.min(maxW,Math.max(c.measureText('মূল বিষয়').width,...L.flat().map(l=>c.measureText(l).width+fs*.9))+pad*2);
+  const y=yB!=null?Math.max(yT,yB-bh):yT;
+  const a=clamp(t/.35)*clamp((sc.dur-t)/.25+.0001);if(a<=0){c.restore();return;}
+  c.globalAlpha=a;c.fillStyle='rgba(10,12,20,.80)';rr2(c,x,y,bw,bh,14);c.fill();
+  c.fillStyle=(typeof C!=='undefined'&&C.red)||'#E5391B';rr2(c,x,y,6,bh,3);c.fill();
+  c.font='800 '+ts+'px '+FONT;c.fillStyle='#FF8A73';c.textBaseline='alphabetic';c.fillText('মূল বিষয়',x+pad,y+pad+ts);
+  let yy=y+pad+head;c.font='700 '+fs+'px '+FONT;
+  L.forEach((lines,ki)=>{const p=ki<ks.length-1?1:clamp((t-.45)/.45);const e=1-Math.pow(1-p,3);
+    c.globalAlpha=a*(ki<ks.length-1?1:e);
+    lines.forEach((l,li)=>{const by=yy+fs*.95+(ki<ks.length-1?0:(1-e)*10);if(li===0){c.fillStyle='#FF8A73';c.beginPath();c.arc(x+pad+fs*.25,by-fs*.33,fs*.17,0,Math.PI*2);c.fill();}
+      c.fillStyle='#FFFFFF';c.fillText(l,x+pad+fs*.9,by);yy+=lh;});});
+  c.globalAlpha=1;c.restore();}
+let kd=0;
+function wrapK(){if(typeof renderAt!=='function'||window.__tfKeysOn)return;window.__tfKeysOn=1;const _r=renderAt;
+  const w=function(T){const r=_r.apply(this,arguments);if(kd)return r;kd++;try{if(!(typeof inThumb==='function'&&inThumb(T)))drawKeys(T);}catch(e){console.warn('keys',e);}finally{kd--;}return r;};
+  w.__tfKeys=true;for(const k in _r)if(!(k in w))w[k]=_r[k];renderAt=w;}
+wrapK();setTimeout(wrapK,1500);setTimeout(wrapK,4000);
 if(typeof parseScript==='function'){const _p=parseScript;parseScript=function(){const r=_p.apply(this,arguments);try{apply(r);}catch(e){console.warn('screen',e);}return r;};}
 })();
 </script>
@@ -8370,13 +8411,14 @@ function draw(T){
   const usedH=lines.length*F.size*lh+headH;const bh=Math.min(box.h,usedH+pad*2+10);const ease=1-Math.pow(1-clamp(t/.45),3);const by=box.y+(paper?(box.h-bh)/2:box.h-bh)+(1-ease)*36;
   // panel
   const appear=clamp(t/.35);c.globalAlpha=appear;
-  if(paper){c.save();c.shadowColor='rgba(0,0,0,.18)';c.shadowBlur=18;c.fillStyle='rgba(255,255,255,.94)';rrect(c,box.x,by,box.w,bh,18);c.fill();c.restore();}
+  if(paper){/* straight on the paper background — no panel */}
   else{c.save();c.shadowColor='rgba(0,0,0,.45)';c.shadowBlur=24;c.fillStyle='rgba(9,11,18,.88)';rrect(c,box.x,by,box.w,bh,20);c.fill();c.restore();}
   const red=(typeof C!=='undefined'&&C.red)||'#E5391B';
-  c.fillStyle=red;rrect(c,box.x,by,10,bh,5);c.fill();
+  if(!paper){c.fillStyle=red;rrect(c,box.x,by,10,bh,5);c.fill();}
   let y=by+pad;
   if(head||pill){let x=box.x+pad+14;c.textBaseline='middle';const cy=y+hs*.55;
-    if(pill){c.font='800 '+Math.round(hs*.86)+'px '+FONT;const pw=c.measureText(pill).width+hs*.9;c.fillStyle=red;rrect(c,x,cy-hs*.62,pw,hs*1.24,hs*.62);c.fill();c.fillStyle='#fff';c.fillText(pill,x+hs*.45,cy+1);x+=pw+14;}
+    if(pill&&paper){c.font='800 '+Math.round(hs*.9)+'px '+FONT;c.fillStyle=red;c.fillText(pill,x,cy+1);x+=c.measureText(pill).width+14;}
+    else if(pill){c.font='800 '+Math.round(hs*.86)+'px '+FONT;const pw=c.measureText(pill).width+hs*.9;c.fillStyle=red;rrect(c,x,cy-hs*.62,pw,hs*1.24,hs*.62);c.fill();c.fillStyle='#fff';c.fillText(pill,x+hs*.45,cy+1);x+=pw+14;}
     if(head){c.font='800 '+hs+'px '+FONT;c.fillStyle=paper?'#C2311A':'#FF8A73';let h2=head;const room=box.x+box.w-pad-x;while(c.measureText(h2).width>room&&h2.length>8)h2=h2.slice(0,-2);if(h2!==head)h2=h2.replace(/\s*\S*$/,'')+'…';c.fillText(h2,x,cy);}
     y+=headH;}
   c.textBaseline='alphabetic';c.font='700 '+F.size+'px '+FONT;const sp=c.measureText(' ').width;
@@ -8387,9 +8429,9 @@ function draw(T){
     L.forEach(w=>{const ww=c.measureText(w).width;c.fillStyle=num.test(w)?numC:ink;c.fillText(w,x,yy);x+=ww+sp;});});
   c.globalAlpha=appear;
   // progress line + page dots
-  const py=by+bh-7;c.fillStyle=paper?'rgba(20,20,22,.12)':'rgba(255,255,255,.14)';c.fillRect(box.x+14,py,box.w-28,4);
+  if(!paper){const py=by+bh-7;c.fillStyle=paper?'rgba(20,20,22,.12)':'rgba(255,255,255,.14)';c.fillRect(box.x+14,py,box.w-28,4);
   c.fillStyle=(typeof C!=='undefined'&&C.red)||'#E5391B';c.fillRect(box.x+14,py,(box.w-28)*clamp(t/dur),4);
-  if(F.pages.length>1){F.pages.forEach((_,j)=>{c.beginPath();c.arc(box.x+box.w-pad-j*18-6,by+pad+6,5,0,Math.PI*2);c.fillStyle=j===F.pages.length-1-pi?(paper?'#141416':'#fff'):(paper?'rgba(20,20,22,.25)':'rgba(255,255,255,.3)');c.fill();});}
+  if(F.pages.length>1){F.pages.forEach((_,j)=>{c.beginPath();c.arc(box.x+box.w-pad-j*18-6,by+pad+6,5,0,Math.PI*2);c.fillStyle=j===F.pages.length-1-pi?(paper?'#141416':'#fff'):(paper?'rgba(20,20,22,.25)':'rgba(255,255,255,.3)');c.fill();});}}
   c.globalAlpha=1;c.restore();}
 let depth=0;
 function wrap(){if(typeof renderAt!=='function'||renderAt.__tfRead)return;const _r=renderAt;
