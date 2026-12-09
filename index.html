@@ -8250,7 +8250,8 @@ window.tfKeepAlive={begin,end,native};
      paper  : newspaper cutting - the photo pinned as a tilted clipping, the main points
               set like a newspaper column beside it
    The designs use the clean news photo itself (no text that was on the picture gets cut).
-   9:16: inside the picture band. 16:9: the whole frame, above the reading text.
+   9:16: inside the picture band. 16:9: the whole frame, above the reading text (no voice)
+   or above the subtitle line (with a voice). Same designs with and without a voice.
    The side changes from story to story. settings.vLayout = 'box' keeps the yellow box alone.
    Loads BEFORE tfScreen / tfReadMode, so the reading text and the encoder come after it.
    =================================================================== */
@@ -8268,14 +8269,12 @@ function raw(sc){try{const m=typeof scImg==='function'?scImg(sc):null;if(!m)retu
 /* which design a scene gets */
 const CYCLE=['box','split','torn','circle','paper'];
 const BIG={split:1,circle:1,torn:1,paper:1};
-function ok(sc){return sc&&sc.keys&&sc.keys.length&&!sc.isChapter&&!sc.special&&!sc.headBlock&&(!sc.shot||sc.shot==='field')&&raw(sc);}
+function ok(sc){return sc&&sc.keys&&sc.keys.length&&!sc.isChapter&&!sc.special&&!sc.headBlock&&(!sc.shot||sc.shot==='field'||sc.cutAt!=null)&&raw(sc);}   /* with a voice: after the cut from the news reader to the photo */
 function layOf(sc){
   if(!sc||!sc.keys||!sc.keys.length||sc.isChapter||sc.special||sc.headBlock)return'';
   if(settings.vLayout==='box')return'box';
   if(!ok(sc))return'box';
   const{MW,MH}=dims();
-  /* 16:9 with a voice: the subtitle sits at the bottom of the picture; keep the box there */
-  if(MW>MH&&!(window.tfReadOn&&window.tfReadOn()))return'box';
   let k=0;for(const x of scenes){if(x===sc)break;if(x.chapterNo===sc.chapterNo&&ok(x))k++;}
   const L=CYCLE[(k+((sc.chapterNo||1)-1)*2)%CYCLE.length];
   const flip=((sc.chapterNo||1)%2===0);
@@ -8327,11 +8326,14 @@ function draw(T){
   if(window.tfBandVideo&&typeof window.tfBandVideo.on==='function'&&window.tfBandVideo.on(sc))return;
   SRC=raw(sc);if(!SRC)return;
   const t=tt-sc.start,dur=Math.max(1,sc.dur||1);ZOOM=1+.06*clamp(t/dur);
-  const t0=Math.min(1.6,dur*.26),p=E((t-t0)/.8)*E((dur-t)/.45+.0001);if(p<=0)return;
+  const cutT=(sc.shot&&sc.shot!=='field'&&sc.cutAt!=null)?dur*sc.cutAt:0;if(t<cutT)return;
+  const t0=cutT+Math.min(1.6,(dur-cutT)*.26),p=E((t-t0)/.8)*E((dur-t)/.45+.0001);if(p<=0)return;
   const{MW,MH}=dims();const wide=MW>MH;
   /* S = where the picture is before the move, R = the area the design uses */
   let S,R;
-  if(wide){const panTop=(settings.ticker?MH-66-22:MH-30)-Math.round(MH*.34);S={x:0,y:0,w:MW,h:settings.ticker?MH-66:MH};R={x:0,y:96,w:MW,h:Math.max(panTop,(settings.ticker?MH-66-22:MH-30)-Math.round(MH*.21))-96-18};   /* the reading panel sits under it, fitted to its text */}
+  const rd=!!(window.tfReadOn&&window.tfReadOn());   /* no voice: reading panel; with a voice: the subtitle line */
+  if(wide&&!rd){S={x:0,y:0,w:MW,h:settings.ticker?MH-66:MH};R={x:0,y:96,w:MW,h:(settings.ticker?978:995)-70-96-14};}
+  else if(wide){const panTop=(settings.ticker?MH-66-22:MH-30)-Math.round(MH*.34);S={x:0,y:0,w:MW,h:settings.ticker?MH-66:MH};R={x:0,y:96,w:MW,h:Math.max(panTop,(settings.ticker?MH-66-22:MH-30)-Math.round(MH*.21))-96-18};   /* the reading panel sits under it, fitted to its text */}
   else{const sh=Math.round(1080*MW/1920),top=Math.round((MH-sh)*(MH>1500?.42:.45));S={x:0,y:top,w:MW,h:sh};R=S;}
   const big=wide?54:44,font=(typeof FONT!=='undefined'&&FONT)||'sans-serif';
   const c=mctx;c.save();c.setTransform(Q,0,0,Q,0,0);c.shadowBlur=0;c.globalAlpha=1;c.textAlign='left';c.textBaseline='alphabetic';c.direction='ltr';try{c.letterSpacing='0px';}catch(e){}
@@ -8392,7 +8394,9 @@ function draw(T){
     c.globalAlpha=p;const hd=String(sc.chapterTitle||'').trim();c.fillStyle=RED();c.fillRect(56,40,8,36);
     c.font='800 30px '+font;c.fillStyle=INK;c.textBaseline='middle';let h2=hd;const room=MW-56-30-360;while(h2&&c.measureText(h2).width>room)h2=h2.replace(/\s*\S+$/,'');if(h2)c.fillText(h2,80,59);
     const ds=settings.date||'';if(ds){c.font='700 24px '+font;const w=c.measureText(ds).width+32;c.fillStyle=INK;rr(c,MW-56-w,40,w,38,19);c.fill();c.fillStyle='#fff';c.fillText(ds,MW-56-w+16,60);}
-    c.fillStyle='rgba(22,22,26,.25)';c.fillRect(56,90,MW-112,2);c.textBaseline='alphabetic';c.globalAlpha=1;}
+    c.fillStyle='rgba(22,22,26,.25)';c.fillRect(56,90,MW-112,2);c.textBaseline='alphabetic';c.globalAlpha=1;
+    /* with a voice the subtitle was under the paper: draw it again on top */
+    if(!rd&&settings.subs&&typeof subtitle==='function'&&typeof subAt==='function'){const o=ctx;try{ctx=c;c.setTransform(Q,0,0,Q,0,0);subtitle(subAt(sc,t),settings.ticker?978:995);}catch(e){}finally{ctx=o;}}}
   else{if(total){c.fillStyle=RED();c.fillRect(0,S.y,MW*(T/total),7);}c.fillStyle=INK;c.fillRect(0,S.y+S.h-2,MW,4);}
   c.restore();}
 let depth=0;
@@ -8431,7 +8435,8 @@ Add to the SAME JSON object a key "screen": one entry per "# " section of the sc
 - Do NOT write a headline-list section ("এই মুহূর্তের প্রধান শিরোনাম" or similar), no greeting, no intro, no "এতক্ষণ শুনছিলেন / এবার বিস্তারিত" line.
 - Start DIRECTLY with the first story's "# " heading. Then the next story, then the next — one "# " section per story, one after another, in the same order as the news.
 - Never use words about listening (শুনুন, শুনছেন, শুনছিলেন); write for reading. Short, clear sentences.
-- A short like / comment / follow line at the very end is fine.`;
+- End with the same engagement as a voice video: one short last paragraph asking viewers to like, comment, share and subscribe / follow (follow the rule above about YouTube and Facebook). It is shown as TEXT on screen, so write it to be read, not heard (no "শুনুন").
+- Everything else (the "# " stories, the paragraphs, the "screen" data) is exactly the same as for a video with a voice.`;
   const blk=nv?nv+'\n\n'+add:add;
   p=p.indexOf('\nRAW TEXT:')>=0?p.replace('\nRAW TEXT:','\n'+blk+'\n\nRAW TEXT:'):p+'\n\n'+blk;return p;};}
 /* 2) the answer */
