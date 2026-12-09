@@ -3798,7 +3798,8 @@ const inThumb=t=>scenes.length&&((thS()>0&&t<thS())||(thE()>0&&t>=total-thE()));
 // screen UI (mobile) — markup lives in #s-thumb
 const thCv=$('#thCv'),exTh=$('#exThCv');
 function thSize(){const[aw,ah]=(ASPECTS[settings.aspect]||ASPECTS['16:9']);const land=aw>=ah;const W0=land?1280:720;const H0=Math.round(W0*ah/aw);return[W0,H0];}
-function thDraw(){const[w,h]=thSize();
+function thDraw(){if(window.tfThRedraw){window.tfThRedraw();return;}   /* the newer thumbnail design draws; avoids two designs taking turns */
+  const[w,h]=thSize();
   if(thCv&&onScreen('thumb')){if(thCv.width!==w||thCv.height!==h){thCv.width=w;thCv.height=h;}drawThumb(thCv.getContext('2d'),w,h);}
   if(exTh&&onScreen('export')){const s=480/Math.max(w,h);const ew=Math.round(w*s),eh=Math.round(h*s);if(exTh.width!==ew||exTh.height!==eh){exTh.width=ew;exTh.height=eh;}const c=exTh.getContext('2d');c.save();c.scale(s,s);drawThumb(c,w,h);c.restore();
     const P={start:'ভিডিওর শুরুতে থাকবে',end:'ভিডিওর শেষে থাকবে',both:'শুরু ও শেষে থাকবে',off:'ভিডিওতে থাকবে না — শুধু ছবি'};$('#exThPos').textContent=P[TH_.pos]||'';}}
@@ -4583,7 +4584,7 @@ const WR=settings.wr=settings.wr||{};if(WR.heads==null)WR.heads=true;
 const HEAD_T='এই মুহূর্তের প্রধান শিরোনাম',HEAD_END='এতক্ষণ শুনছিলেন শিরোনাম, এবার বিস্তারিত।';
 const cleanT=s=>String(s||'').replace(/[*#]/g,'').replace(/\s+/g,' ').trim();
 /* ---------- 1) headline block ---------- */
-function ensureHeads(script){if(WR.heads===false)return script;const s=String(script||'');
+function ensureHeads(script){if(WR.heads===false||settings.noVoice)return script;   /* no-voice video: no headline list */const s=String(script||'');
   const lines=s.split('\n');const heads=lines.filter(l=>/^\s*#/.test(l)).map(cleanT).filter(Boolean);
   if(heads.length<2)return s;if(/^\s*(এই মুহূর্তের\s+)?(প্রধান\s+)?(খবরের\s+)?শিরোনাম/.test(heads[0]))return s;
   const block='# '+HEAD_T+'\n'+heads.map(h=>h.replace(/[।.!?]\s*$/,'')+'।').join('\n\n')+'\n\n'+HEAD_END+'\n\n';
@@ -4591,7 +4592,7 @@ function ensureHeads(script){if(WR.heads===false)return script;const s=String(sc
 window.tfEnsureHeads=ensureHeads;
 {const _as=applyScriptObj;applyScriptObj=function(j){try{if(j&&j.script)j.script=ensureHeads(j.script);}catch(e){}return _as.apply(this,arguments);};}
 {const _bp=buildScriptPrompt;buildScriptPrompt=function(raw){let p=_bp(raw);
-  if(WR.heads!==false&&/নিচের\s+[০-৯\d]+টি খবর/.test(String(raw||'')))p=p.replace('RULES:',`RULES:
+  if(WR.heads!==false&&!settings.noVoice&&/নিচের\s+[০-৯\d]+টি খবর/.test(String(raw||'')))p=p.replace('RULES:',`RULES:
 - THIS IS A NEWS BULLETIN WITH SEVERAL STORIES. Start the script with the section "# ${HEAD_T}": one short, punchy headline sentence per story (one scene each, in exactly the same order as the stories). Then one scene: "${HEAD_END}" Then the detailed sections, one "# ..." section per story, same order.`);
   return p;};}
 // news photos: each headline gets the photo of its own news; the "details" line uses the first news
@@ -7247,7 +7248,7 @@ function gate(){try{if(typeof actx==='undefined'||!actx||!master)return;
 setInterval(gate,700);
 try{const _eg=ensureGraph;ensureGraph=function(){const r=_eg.apply(this,arguments);gate();return r;};}catch(e){}
 function muteBtn(){const ov=$1('#exOv');if(!ov)return null;let b=ov.querySelector('.tf18mute');
-  if(!b){b=D.createElement('button');b.type='button';b.className='tf18mute';const cx=ov.querySelector('#exCancel');ov.insertBefore(b,cx||null);
+  if(!b){b=D.createElement('button');b.type='button';b.className='tf18mute';const cx=ov.querySelector('#exCancel');(cx&&cx.parentNode||ov).insertBefore(b,cx||null);
     b.onclick=()=>{settings.exMute=!settings.exMute;try{save();}catch(e){}paint();gate();};}
   const paint=()=>{b.classList.toggle('on',!!settings.exMute);b.innerHTML=settings.exMute?'🔇 শব্দ বন্ধ — চুপচাপ তৈরি হচ্ছে <small style="opacity:.8">(চালু করতে চাপুন)</small>':'🔊 শব্দ শুনছেন <small style="opacity:.8">(বন্ধ করতে চাপুন)</small>';};
   paint();b.style.display='';return b;}
@@ -7866,7 +7867,13 @@ Add to the SAME JSON object a key "screen": one entry per "# " section of the sc
 - Every headline, tag, point and summary must be a complete, meaningful phrase or sentence. Never a single random word, never a sentence cut in the middle, never "…", no abbreviations.
 - "keys": the 2-3 most important things of the story (who / what / how many / what next), each a complete short phrase of max 38 characters, e.g. "৩ ঘণ্টা আটকে ছিল গাড়ি". They are shown small, line by line, on the picture as the story's main points.
 - Use only facts from the script. Points must not repeat each other; together they tell the whole story in order.`;
-  p=p.indexOf('\nRAW TEXT:')>=0?p.replace('\nRAW TEXT:','\n'+add+'\n\nRAW TEXT:'):p+'\n\n'+add;return p;};}
+  let nv='';if(settings.noVoice)nv=`VIDEO WITHOUT VOICE (viewers only READ the screen — this overrides any rule above about a headline list):
+- Do NOT write a headline-list section ("এই মুহূর্তের প্রধান শিরোনাম" or similar), no greeting, no intro, no "এতক্ষণ শুনছিলেন / এবার বিস্তারিত" line.
+- Start DIRECTLY with the first story's "# " heading. Then the next story, then the next — one "# " section per story, one after another, in the same order as the news.
+- Never use words about listening (শুনুন, শুনছেন, শুনছিলেন); write for reading. Short, clear sentences.
+- A short like / comment / follow line at the very end is fine.`;
+  const blk=nv?nv+'\n\n'+add:add;
+  p=p.indexOf('\nRAW TEXT:')>=0?p.replace('\nRAW TEXT:','\n'+blk+'\n\nRAW TEXT:'):p+'\n\n'+blk;return p;};}
 /* 2) the answer */
 if(typeof applyScriptObj==='function'){const _a=applyScriptObj;applyScriptObj=function(j){
   try{settings.screen=(j&&Array.isArray(j.screen)&&j.screen.length)?j.screen.filter(x=>x&&typeof x==='object'):null;}catch(e){settings.screen=null;}
@@ -8097,6 +8104,21 @@ setInterval(()=>{try{if(settings.noVoice&&typeof hasAudio!=='undefined'&&hasAudi
 (function(){if(typeof renderAt!=='function'||window.__tfGrabLate)return;window.__tfGrabLate=1;const _r=renderAt;
 renderAt=function(){const r=_r.apply(this,arguments);try{if(window.__tfGrabNow)window.__tfGrabNow();}catch(e){}return r;};
 try{window.__tf.renderAt=t=>renderAt(t);}catch(e){}})();
+</script>
+<script id="tfExUI">/* export screen: the sound switch and "বাতিল" sit right under the progress, always on screen */
+(function(){const D=document;const st=D.createElement('style');st.textContent=`
+#exOv{overflow-y:auto!important;justify-content:flex-start!important;padding:calc(18px + env(safe-area-inset-top)) 16px calc(28px + env(safe-area-inset-bottom))!important;gap:10px}
+#exOv>:first-child{margin-top:auto}#exOv>:last-child{margin-bottom:auto}
+#exOv #exLive{max-height:42vh;width:auto!important;max-width:86vw}
+#exOv .exActs{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;width:min(560px,94vw);margin:4px 0 6px}
+#exOv .exActs .tf18mute{margin:0!important;min-height:46px}
+#exOv .exActs #exCancel{min-height:46px;padding:0 22px!important;border-radius:24px!important;background:#fff!important;color:#E5391B!important;border:0!important;font-weight:700;font-size:15px}`;D.head.appendChild(st);
+function arrange(){const ov=D.getElementById('exOv');if(!ov)return;const cx=D.getElementById('exCancel');if(!cx)return;let row=ov.querySelector('.exActs');
+  if(!row){row=D.createElement('div');row.className='exActs';}const anchor=D.getElementById('exTxt');if(anchor&&row.previousElementSibling!==anchor)anchor.after(row);
+  const mb=ov.querySelector('.tf18mute');if(mb&&mb.parentNode!==row)row.appendChild(mb);if(cx.parentNode!==row)row.appendChild(cx);
+  if(cx.textContent.trim()==='বাতিল')cx.textContent='✕ বাতিল করুন';}
+const ov=D.getElementById('exOv');if(ov){new MutationObserver(()=>{if(!ov.classList.contains('hidden'))arrange();}).observe(ov,{attributes:true,attributeFilter:['class'],childList:true});}
+arrange();})();
 </script>
 </body>
 </html>
