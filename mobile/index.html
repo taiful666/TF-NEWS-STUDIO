@@ -7843,6 +7843,171 @@ try{build();}catch(e){console.warn('tf26 panel',e);}
 try{exportBox();}catch(e){console.warn('tf26 export',e);}
 })();
 </script><!--/tf26-->
+<script id="tfLook">/* ===================================================================
+   Professional photo designs for the story's main points (keys).
+   Each fact scene of a story that has a news photo gets one design, in turn:
+     box    : yellow "মূল বিষয়" box on the photo (drawn by tfScreen)
+     split  : the photo is shown whole first, then slides to one side; the main points
+              appear large on the paper in the free half
+     circle : the photo turns into a round frame on one side, the main points beside it
+     torn   : poster look - the photo turns black and white with a red block and torn red
+              paper strips across it; the main points on a torn white paper note
+     paper  : newspaper cutting - the photo pinned as a tilted clipping, the main points
+              set like a newspaper column beside it
+   The designs use the clean news photo itself (no text that was on the picture gets cut).
+   9:16: inside the picture band. 16:9: the whole frame, above the reading text.
+   The side changes from story to story. settings.vLayout = 'box' keeps the yellow box alone.
+   Loads BEFORE tfScreen / tfReadMode, so the reading text and the encoder come after it.
+   =================================================================== */
+(function(){
+if(typeof LIVE!=='undefined'&&LIVE)return;
+if(window.__tfLook)return;window.__tfLook=1;
+const clamp=(v,a,b)=>Math.max(a==null?0:a,Math.min(b==null?1:b,v));
+const E=x=>{x=clamp(x);return 1-Math.pow(1-x,3);};
+const RED=()=>(typeof C!=='undefined'&&C.red)||'#E5391B';
+const PAPER=()=>(typeof C!=='undefined'&&C.paper)||'#ECE5D5';
+const INK='#16161A';
+const bn=n=>String(n).replace(/[0-9]/g,d=>'০১২৩৪৫৬৭৮৯'[d]);
+function dims(){const A=(typeof ASPECTS!=='undefined'&&ASPECTS[settings.aspect])||[1920,1080];return{MW:A[0],MH:A[1]};}
+function raw(sc){try{const m=typeof scImg==='function'?scImg(sc):null;if(!m)return null;const w=m.videoWidth||m.naturalWidth||m.width,h=m.videoHeight||m.naturalHeight||m.height;return(w>8&&h>8)?{m,w,h}:null;}catch(e){return null;}}
+/* which design a scene gets */
+const CYCLE=['box','split','torn','circle','paper'];
+const BIG={split:1,circle:1,torn:1,paper:1};
+function ok(sc){return sc&&sc.keys&&sc.keys.length&&!sc.isChapter&&!sc.special&&!sc.headBlock&&(!sc.shot||sc.shot==='field')&&raw(sc);}
+function layOf(sc){
+  if(!sc||!sc.keys||!sc.keys.length||sc.isChapter||sc.special||sc.headBlock)return'';
+  if(settings.vLayout==='box')return'box';
+  if(!ok(sc))return'box';
+  const{MW,MH}=dims();
+  /* 16:9 with a voice: the subtitle sits at the bottom of the picture; keep the box there */
+  if(MW>MH&&!(window.tfReadOn&&window.tfReadOn()))return'box';
+  let k=0;for(const x of scenes){if(x===sc)break;if(x.chapterNo===sc.chapterNo&&ok(x))k++;}
+  const L=CYCLE[(k+((sc.chapterNo||1)-1)*2)%CYCLE.length];
+  const flip=((sc.chapterNo||1)%2===0);
+  sc._lay=L;sc._side=(L==='split'||L==='paper')?(flip?'L':'R'):(flip?'R':'L');
+  return L;}
+window.tfLayOf=layOf;
+/* the box design is drawn by tfScreen; it asks here whether to stand aside */
+window.tfLayBig=function(sc){return !!BIG[layOf(sc)];};
+function rr(c,x,y,w,h,r){c.beginPath();if(c.roundRect)c.roundRect(x,y,w,h,Math.max(0,Math.min(r,w/2,h/2)));else c.rect(x,y,w,h);}
+function wrap(c,s,maxW){const ws=String(s).split(/\s+/).filter(Boolean);const out=[];let cur='';ws.forEach(w=>{const n=cur?cur+' '+w:w;if(cur&&c.measureText(n).width>maxW){out.push(cur);cur=w;}else cur=n;});if(cur)out.push(cur);return out;}
+/* the clean photo (cover-cropped, a slow zoom) into a rectangle with a corner radius */
+let SRC=null,ZOOM=1;
+function photo(c,x,y,w,h,r){const S=SRC;if(!S)return;const sw=S.w,sh=S.h;let cw=sw,ch=sw*h/w;if(ch>sh){ch=sh;cw=sh*w/h;}cw/=ZOOM;ch/=ZOOM;
+  const cx=(sw-cw)/2,cy=(sh-ch)*.42;c.save();rr(c,x,y,w,h,r);c.clip();c.drawImage(S.m,cx,cy,cw,ch,x,y,w,h);c.restore();}
+/* the main points, large, on the paper */
+function points(c,keys,x,y,w,h,t,font,big){
+  const n=keys.length;let fs=big,L=null,lh=0;const hs=Math.round(big*.6),head=hs+30,gap=Math.round(big*.4);
+  for(;fs>=26;fs-=2){c.font='700 '+fs+'px '+font;lh=fs*1.3;L=keys.map(k=>wrap(c,k,w-fs*1.5));const need=head+L.reduce((a,l)=>a+l.length*lh,0)+gap*(n-1);if(need<=h)break;}
+  const total=head+L.reduce((a,l)=>a+l.length*lh,0)+gap*(n-1);let yy=y+Math.max(0,(h-total)/2);
+  const ha=E(t/.4);c.globalAlpha=ha;c.font='800 '+hs+'px '+font;const hw=c.measureText('মূল বিষয়').width+hs*1.2;
+  c.textAlign='left';c.fillStyle=RED();rr(c,x,yy,hw,hs*1.5,hs*.75);c.fill();c.fillStyle='#fff';c.textBaseline='middle';c.fillText('মূল বিষয়',x+hs*.6,yy+hs*.78);
+  c.fillStyle='rgba(22,22,26,.18)';c.fillRect(x+hw+12,yy+hs*.75-1,Math.max(0,(w-hw-12)*ha),2);
+  yy+=head;c.textBaseline='alphabetic';
+  L.forEach((lines,i)=>{const a=E((t-.25-i*.45)/.45);if(a<=0){yy+=lines.length*lh+gap;return;}
+    c.globalAlpha=a;const dx=(1-a)*24,r=fs*.48;
+    c.fillStyle=RED();c.beginPath();c.arc(x+r+dx,yy+lh*.5,r,0,Math.PI*2);c.fill();
+    c.fillStyle='#fff';c.font='800 '+Math.round(fs*.62)+'px '+font;c.textAlign='center';c.textBaseline='middle';c.fillText(bn(i+1),x+r+dx,yy+lh*.53);
+    c.textAlign='left';c.textBaseline='alphabetic';c.font='700 '+fs+'px '+font;c.fillStyle=INK;
+    lines.forEach((l,j)=>c.fillText(l,x+fs*1.5+dx,yy+fs*.98+j*lh));
+    yy+=lines.length*lh+gap;});
+  c.globalAlpha=1;}
+function rng(seed){let x=(seed|0)||7;return()=>{x=(x*1103515245+12345)&0x7fffffff;return x/0x7fffffff;};}
+/* a torn strip: jagged top and bottom edges */
+function strip(c,x0,y0,len,th,ang,seed,grow){const R=rng(seed);const n=Math.max(8,Math.round(len/26));const top=[],bot=[];
+  for(let i=0;i<=n;i++){const u=i/n*len*grow;top.push([u,-th/2+(R()-.5)*th*.32]);bot.push([u,th/2+(R()-.5)*th*.32]);}
+  c.save();c.translate(x0,y0);c.rotate(ang);c.beginPath();top.forEach((p,i)=>i?c.lineTo(p[0],p[1]):c.moveTo(p[0],p[1]));
+  for(let i=bot.length-1;i>=0;i--)c.lineTo(bot[i][0],bot[i][1]);c.closePath();c.restore();}
+function tornNote(c,keys,x,y,w,t,font,fs){const lh=fs*1.3;c.font='700 '+fs+'px '+font;const L=keys.map(k=>wrap(c,k,w-fs*2));
+  const n=L.reduce((a,l)=>a+l.length,0);const h=26+n*lh+(keys.length-1)*8+30;const a=E(t/.45);if(a<=0)return;
+  c.save();c.globalAlpha=a;c.translate(x,y-h/2+(1-a)*30);c.rotate(-.012);
+  const R=rng(91);c.beginPath();c.moveTo(0,0);for(let u=0;u<=w;u+=22)c.lineTo(u,(R()-.5)*8);c.lineTo(w,h);for(let u=w;u>=0;u-=22)c.lineTo(u,h+(R()-.5)*8);c.closePath();
+  c.shadowColor='rgba(0,0,0,.4)';c.shadowBlur=16;c.shadowOffsetY=6;c.fillStyle='#FBF8F1';c.fill();c.shadowColor='transparent';
+  c.fillStyle=RED();c.fillRect(0,0,10,h);
+  let yy=26;L.forEach((lines,i)=>{const b=E((t-.2-i*.4)/.4);c.globalAlpha=a*b;c.fillStyle=RED();c.fillRect(fs*.8,yy+fs*.35,fs*.42,fs*.42);
+    c.fillStyle=INK;c.font='700 '+fs+'px '+font;lines.forEach((l,j)=>c.fillText(l,fs*1.6,yy+fs*.9+j*lh));yy+=lines.length*lh+8;});
+  c.restore();}
+function draw(T){
+  const tt=Math.min(T,Math.max(0,total-.001));const sc=scenes[sceneAt(tt)];const L=layOf(sc);if(!BIG[L])return;
+  if(window.tfBandVideo&&typeof window.tfBandVideo.on==='function'&&window.tfBandVideo.on(sc))return;
+  SRC=raw(sc);if(!SRC)return;
+  const t=tt-sc.start,dur=Math.max(1,sc.dur||1);ZOOM=1+.06*clamp(t/dur);
+  const t0=Math.min(1.6,dur*.26),p=E((t-t0)/.8)*E((dur-t)/.45+.0001);if(p<=0)return;
+  const{MW,MH}=dims();const wide=MW>MH;
+  /* S = where the picture is before the move, R = the area the design uses */
+  let S,R;
+  if(wide){const panTop=(settings.ticker?MH-66-22:MH-30)-Math.round(MH*.34);S={x:0,y:0,w:MW,h:settings.ticker?MH-66:MH};R={x:0,y:96,w:MW,h:Math.max(panTop,(settings.ticker?MH-66-22:MH-30)-Math.round(MH*.21))-96-18};   /* the reading panel sits under it, fitted to its text */}
+  else{const sh=Math.round(1080*MW/1920),top=Math.round((MH-sh)*(MH>1500?.42:.45));S={x:0,y:top,w:MW,h:sh};R=S;}
+  const big=wide?54:44,font=(typeof FONT!=='undefined'&&FONT)||'sans-serif';
+  const c=mctx;c.save();c.setTransform(Q,0,0,Q,0,0);c.shadowBlur=0;c.globalAlpha=1;c.textAlign='left';c.textBaseline='alphabetic';c.direction='ltr';try{c.letterSpacing='0px';}catch(e){}
+  c.save();c.beginPath();c.rect(S.x,S.y,S.w,S.h);c.clip();
+  /* paper under the design */
+  c.fillStyle=PAPER();c.fillRect(S.x,S.y,S.w,S.h);
+  c.fillStyle='rgba(22,22,26,.05)';for(let i=0;i<MW;i+=46)c.fillRect(i,S.y,1,S.h);
+  const lerp=(a,b)=>a+(b-a)*p;
+  const from=(r)=>({x:lerp(S.x,r.x),y:lerp(S.y,r.y),w:lerp(S.w,r.w),h:lerp(S.h,r.h)});
+  if(L==='torn'){
+    /* the picture fills the area; it turns black and white, a red block slides in, red paper strips tear across */
+    const A=from(R);
+    c.save();try{c.filter='grayscale('+p+') contrast('+(1+.35*p)+')';}catch(e){}photo(c,A.x,A.y,A.w,A.h,0);try{c.filter='none';}catch(e){}c.restore();
+    const right=sc._side!=='R';const bw=Math.round(R.w*.36)*p;c.save();c.globalCompositeOperation='multiply';c.fillStyle=RED();c.fillRect(right?R.x+R.w-bw:R.x,R.y,bw,R.h);c.restore();
+    const sd=(sc.seed||3)*31;const g=E((t-t0-.25)/.7);
+    if(g>0){[[-.10,.30,60],[.07,.66,46]].forEach((q,i)=>{const len=R.w*1.3,x0=R.x-R.w*.1,y0=R.y+R.h*q[1];
+      c.fillStyle='#FBF8F1';strip(c,x0,y0,len,q[2]+14,q[0],sd+i*7,g);c.fill();
+      c.fillStyle=RED();strip(c,x0,y0,len,q[2],q[0],sd+i*7+3,g);c.fill();});}
+    if(sc.hl){c.font='800 30px '+font;const s=String(sc.hl),w=c.measureText(s).width+40;c.globalAlpha=p;c.fillStyle=INK;c.fillRect(R.x+24,R.y+26,w,52);c.fillStyle='#FFCC00';c.fillRect(R.x+24,R.y+26,8,52);c.fillStyle='#fff';c.textBaseline='middle';c.fillText(s,R.x+44,R.y+53);c.textBaseline='alphabetic';c.globalAlpha=1;}
+    const nw=wide?R.w*.46:R.w*.66;tornNote(c,sc.keys.slice(0,3),right?R.x+28:R.x+R.w-nw-28,R.y+R.h*.58,nw,t-t0-.6,font,wide?40:34);}
+  else if(L==='paper'){
+    /* newspaper cutting: tilted photo clipping with a white border, the main points as a column */
+    const right=sc._side==='R';const W=Math.round(R.w*(wide?.46:.5)),H=Math.round(R.h*.74);const ang=(right?.03:-.03)*p;
+    const fx=right?R.x+R.w-W-34:R.x+34,fy=R.y+(R.h-H)/2;const A=from({x:fx,y:fy,w:W,h:H}),bd=14*p;
+    c.save();c.translate(A.x+A.w/2,A.y+A.h/2);c.rotate(ang);
+    c.shadowColor='rgba(0,0,0,.32)';c.shadowBlur=22*p;c.shadowOffsetY=8*p;c.fillStyle='#FBF8F1';c.fillRect(-A.w/2-bd,-A.h/2-bd,A.w+bd*2,A.h+bd*2+34*p);c.shadowColor='transparent';
+    c.save();try{c.filter='sepia('+(.25*p)+') contrast('+(1+.1*p)+')';}catch(e){}photo(c,-A.w/2,-A.h/2,A.w,A.h,0);try{c.filter='none';}catch(e){}c.restore();
+    if(p>.5&&sc.hl){c.globalAlpha=E((p-.5)/.5);c.font='600 22px '+font;c.fillStyle='#55504A';c.fillText('ছবি: '+sc.hl,-A.w/2,A.h/2+bd+26);c.globalAlpha=1;}
+    c.globalAlpha=p;c.fillStyle='rgba(229,57,27,.85)';c.fillRect(-46,-A.h/2-bd-14,92,26);c.restore();
+    const cx=right?R.x+44:R.x+W+84,cw=R.w-W-128;const a=E((t-t0-.5)/.5);if(a>0){c.globalAlpha=a;c.fillStyle=INK;
+      let yy=R.y+40;c.fillRect(cx,yy,cw,5);c.fillRect(cx,yy+9,cw,2);yy+=24;
+      c.font='800 26px '+font;c.fillStyle=RED();c.fillText(String(sc.hl||'মূল বিষয়'),cx,yy+24);yy+=44;
+      const ks=sc.keys.slice(0,3);let fs=wide?44:38;let LL;for(;fs>=26;fs-=2){c.font='700 '+fs+'px '+font;LL=ks.map(k=>wrap(c,k,cw));if(LL.reduce((s,l)=>s+l.length*fs*1.28,0)+(ks.length-1)*26<=R.y+R.h-30-yy)break;}
+      LL.forEach((lines,i)=>{const b=E((t-t0-.7-i*.45)/.45);c.globalAlpha=a*b;c.fillStyle=INK;c.font='700 '+fs+'px '+font;
+        lines.forEach((l,j)=>c.fillText(l,cx,yy+fs*.95+j*fs*1.28));yy+=lines.length*fs*1.28+10;
+        if(i<LL.length-1){c.fillStyle='rgba(22,22,26,.35)';c.fillRect(cx,yy,cw*b,2);}yy+=16;});
+      c.globalAlpha=1;}}
+  else if(L==='split'){
+    const W=Math.round(R.w*(wide?.5:.52));const right=sc._side==='R';
+    const A=from({x:right?R.x+R.w-W:R.x,y:R.y,w:W,h:R.h});
+    photo(c,A.x,A.y,A.w,A.h,0);
+    c.fillStyle=RED();c.fillRect(right?A.x-8:A.x+A.w,R.y,8*p,R.h);
+    if(p>.55)points(c,sc.keys.slice(0,3),right?R.x+40:R.x+W+40,R.y+30,R.w-W-76,R.h-60,(t-t0-.55),font,big);}
+  else{
+    const D=Math.round(R.h*.84),left=sc._side!=='R';const cx=left?R.x+(wide?120:48)+D/2:R.x+R.w-(wide?120:48)-D/2,cy=R.y+R.h/2;
+    const A=from({x:cx-D/2,y:cy-D/2,w:D,h:D}),pr=lerp(0,D/2);
+    c.save();c.globalAlpha=p;c.shadowColor='rgba(0,0,0,.28)';c.shadowBlur=30;c.shadowOffsetY=10;c.fillStyle=PAPER();rr(c,A.x,A.y,A.w,A.h,pr);c.fill();c.restore();
+    photo(c,A.x,A.y,A.w,A.h,pr);
+    c.save();c.globalAlpha=p;c.strokeStyle=RED();c.lineWidth=10;rr(c,A.x,A.y,A.w,A.h,pr);c.stroke();
+    c.strokeStyle='rgba(22,22,26,.35)';c.lineWidth=3;c.setLineDash([14,12]);c.lineDashOffset=-t*30;c.beginPath();c.arc(cx,cy,D/2+22,0,Math.PI*2);c.stroke();c.setLineDash([]);
+    if(sc.hl){c.font='800 26px '+font;const s=String(sc.hl);const w=c.measureText(s).width+36;c.fillStyle=RED();rr(c,cx-w/2,cy+D/2-26,w,44,22);c.fill();c.fillStyle='#fff';c.textAlign='center';c.textBaseline='middle';c.fillText(s,cx,cy+D/2-3);c.textAlign='left';c.textBaseline='alphabetic';}
+    c.restore();
+    const tx=left?cx+D/2+50:R.x+44,tw=left?R.x+R.w-tx-44:cx-D/2-50-tx;
+    if(p>.55)points(c,sc.keys.slice(0,3),tx,R.y+30,tw,R.h-60,(t-t0-.55),font,big);}
+  c.restore();
+  if(wide){
+    /* the top line of the 16:9 frame: story headline and date, on the paper */
+    c.globalAlpha=p;const hd=String(sc.chapterTitle||'').trim();c.fillStyle=RED();c.fillRect(56,40,8,36);
+    c.font='800 30px '+font;c.fillStyle=INK;c.textBaseline='middle';let h2=hd;const room=MW-56-30-360;while(h2&&c.measureText(h2).width>room)h2=h2.replace(/\s*\S+$/,'');if(h2)c.fillText(h2,80,59);
+    const ds=settings.date||'';if(ds){c.font='700 24px '+font;const w=c.measureText(ds).width+32;c.fillStyle=INK;rr(c,MW-56-w,40,w,38,19);c.fill();c.fillStyle='#fff';c.fillText(ds,MW-56-w+16,60);}
+    c.fillStyle='rgba(22,22,26,.25)';c.fillRect(56,90,MW-112,2);c.textBaseline='alphabetic';c.globalAlpha=1;}
+  else{if(total){c.fillStyle=RED();c.fillRect(0,S.y,MW*(T/total),7);}c.fillStyle=INK;c.fillRect(0,S.y+S.h-2,MW,4);}
+  c.restore();}
+let depth=0;
+function hook(){if(typeof renderAt!=='function'||window.__tfLookOn)return;window.__tfLookOn=1;const _r=renderAt;
+  const w=function(T){const r=_r.apply(this,arguments);if(depth)return r;depth++;
+    try{if(!(typeof inThumb==='function'&&inThumb(T)))draw(T);}catch(e){console.warn('look',e);}finally{depth--;}return r;};
+  for(const k in _r)if(!(k in w))w[k]=_r[k];renderAt=w;}
+hook();
+})();
+</script>
 <script id="tfScreen">/* ===================================================================
    On-screen text that reads well with OR without a voice.
    Gemini also writes "screen": per story a full headline, a short summary, and per narration
@@ -8101,160 +8266,6 @@ D.addEventListener('click',e=>{if(!settings.noVoice)return;const t=e.target.clos
   const sk=$q('#skipVoice');if(sk){e.preventDefault();e.stopPropagation();sk.click();}},true);
 // a voice added later turns the mode off
 setInterval(()=>{try{if(settings.noVoice&&typeof hasAudio!=='undefined'&&hasAudio)setNV(false);}catch(e){}},1500);
-})();
-</script>
-<script id="tfLook">/* ===================================================================
-   Professional photo designs for the story's main points (keys) in the tall 9:16 video.
-   Each fact scene of a story gets one design, in turn:
-     box    : yellow "মূল বিষয়" box on the photo (drawn by tfScreen)
-     split  : the photo is shown whole first, then slides to one side; the main points
-              appear large on the paper in the free half
-     circle : the photo turns into a round frame on one side, the main points beside it
-     torn   : poster look - the photo turns black and white with a red block and torn red
-              paper strips across it; the main points on a torn white paper note
-     paper  : newspaper cutting - the photo pinned as a tilted clipping, the main points
-              set like a newspaper column beside it
-   The side changes from story to story. Only with settings.vLayout = 'mix'; otherwise the yellow box alone.
-   This module must load BEFORE tfGrabLast, so the encoder gets these frames too.
-   =================================================================== */
-(function(){
-if(typeof LIVE!=='undefined'&&LIVE)return;
-if(window.__tfLook)return;window.__tfLook=1;
-const clamp=(v,a,b)=>Math.max(a==null?0:a,Math.min(b==null?1:b,v));
-const E=x=>{x=clamp(x);return 1-Math.pow(1-x,3);};
-const RED=()=>(typeof C!=='undefined'&&C.red)||'#E5391B';
-const PAPER=()=>(typeof C!=='undefined'&&C.paper)||'#ECE5D5';
-const INK='#16161A';
-const bn=n=>String(n).replace(/[0-9]/g,d=>'০১২৩৪৫৬৭৮৯'[d]);
-function dims(){const A=(typeof ASPECTS!=='undefined'&&ASPECTS[settings.aspect])||[1920,1080];return{MW:A[0],MH:A[1]};}
-/* which design a scene gets */
-const CYCLE=['box','split','torn','circle','paper'];
-function layOf(sc){
-  if(!sc||!sc.keys||!sc.keys.length||sc.isChapter||sc.special||sc.headBlock)return'';
-  if(settings.vLayout!=='mix')return'box';   /* new designs wait for approval: settings.vLayout='mix' turns them on */
-  const{MW,MH}=dims();if(!(MH>MW))return'box';
-  if(sc.shot&&sc.shot!=='field')return'box';
-  if(typeof sceneCv==='undefined'||!sceneCv)return'box';
-  let k=0;for(const x of scenes){if(x===sc)break;if(x.chapterNo===sc.chapterNo&&x.keys&&!x.isChapter&&!x.special&&!x.headBlock)k++;}
-  const L=CYCLE[(k+((sc.chapterNo||1)-1)*2)%CYCLE.length];
-  const flip=((sc.chapterNo||1)%2===0);
-  sc._lay=L;sc._side=(L==='split'||L==='paper')?(flip?'L':'R'):(flip?'R':'L');   /* split: side of the photo; circle: side of the circle */
-  return L;}
-window.tfLayOf=layOf;
-/* the box design is drawn by tfScreen; it asks here whether to stand aside */
-const BIG={split:1,circle:1,torn:1,paper:1};
-window.tfLayBig=function(sc){return !!BIG[layOf(sc)];};
-function rr(c,x,y,w,h,r){c.beginPath();if(c.roundRect)c.roundRect(x,y,w,h,Math.max(0,Math.min(r,w/2,h/2)));else c.rect(x,y,w,h);}
-function wrap(c,s,maxW){const ws=String(s).split(/\s+/).filter(Boolean);const out=[];let cur='';ws.forEach(w=>{const n=cur?cur+' '+w:w;if(cur&&c.measureText(n).width>maxW){out.push(cur);cur=w;}else cur=n;});if(cur)out.push(cur);return out;}
-/* draw part of the scene picture (cover-cropped) into a rectangle with a corner radius */
-function photo(c,x,y,w,h,r){const S=sceneCv,sw=S.width,sh=S.height;let cw=sw,ch=sw*h/w;if(ch>sh){ch=sh;cw=sh*w/h;}
-  const cx=(sw-cw)/2,cy=(sh-ch)/2;c.save();rr(c,x,y,w,h,r);c.clip();c.drawImage(S,cx,cy,cw,ch,x,y,w,h);c.restore();}
-/* the main points, large, on the paper */
-function points(c,keys,x,y,w,h,t,font){
-  const n=keys.length;let fs=44,L=null,lh=0;const hs=26,head=hs+30,gap=18;
-  for(;fs>=26;fs-=2){c.font='700 '+fs+'px '+font;lh=fs*1.3;L=keys.map(k=>wrap(c,k,w-fs*1.5));const need=head+L.reduce((a,l)=>a+l.length*lh,0)+gap*(n-1);if(need<=h)break;}
-  const total=head+L.reduce((a,l)=>a+l.length*lh,0)+gap*(n-1);let yy=y+Math.max(0,(h-total)/2);
-  /* heading */
-  const ha=E(t/.4);c.globalAlpha=ha;c.font='800 '+hs+'px '+font;const hw=c.measureText('মূল বিষয়').width+hs*1.2;
-  c.textAlign='left';c.fillStyle=RED();rr(c,x,yy,hw,hs*1.5,hs*.75);c.fill();c.fillStyle='#fff';c.textBaseline='middle';c.fillText('মূল বিষয়',x+hs*.6,yy+hs*.78);
-  c.fillStyle='rgba(22,22,26,.18)';c.fillRect(x+hw+12,yy+hs*.75-1,Math.max(0,(w-hw-12)*ha),2);
-  yy+=head;c.textBaseline='alphabetic';
-  L.forEach((lines,i)=>{const a=E((t-.25-i*.45)/.45);if(a<=0){yy+=lines.length*lh+gap;return;}
-    c.globalAlpha=a;const dx=(1-a)*24,r=fs*.48;
-    c.fillStyle=RED();c.beginPath();c.arc(x+r+dx,yy+lh*.5,r,0,Math.PI*2);c.fill();
-    c.fillStyle='#fff';c.font='800 '+Math.round(fs*.62)+'px '+font;c.textAlign='center';c.textBaseline='middle';c.fillText(bn(i+1),x+r+dx,yy+lh*.53);
-    c.textAlign='left';c.textBaseline='alphabetic';c.font='700 '+fs+'px '+font;c.fillStyle=INK;
-    lines.forEach((l,j)=>c.fillText(l,x+fs*1.5+dx,yy+fs*.98+j*lh));
-    yy+=lines.length*lh+gap;});
-  c.globalAlpha=1;}
-function rng(seed){let x=(seed|0)||7;return()=>{x=(x*1103515245+12345)&0x7fffffff;return x/0x7fffffff;};}
-/* a torn strip across the band: jagged top and bottom edges */
-function strip(c,x0,y0,len,th,ang,seed,grow){const R=rng(seed);const n=Math.max(8,Math.round(len/26));const top=[],bot=[];
-  for(let i=0;i<=n;i++){const u=i/n*len*grow;top.push([u,-th/2+(R()-.5)*th*.32]);bot.push([u,th/2+(R()-.5)*th*.32]);}
-  c.save();c.translate(x0,y0);c.rotate(ang);c.beginPath();top.forEach((p,i)=>i?c.lineTo(p[0],p[1]):c.moveTo(p[0],p[1]));
-  for(let i=bot.length-1;i>=0;i--)c.lineTo(bot[i][0],bot[i][1]);c.closePath();c.restore();}
-function tornNote(c,keys,x,y,w,t,font){const fs=34,lh=fs*1.3;c.font='700 '+fs+'px '+font;const L=keys.map(k=>wrap(c,k,w-fs*2));
-  const n=L.reduce((a,l)=>a+l.length,0);const h=26+n*lh+(keys.length-1)*8+30;const a=E(t/.45);if(a<=0)return;
-  c.save();c.globalAlpha=a;c.translate(x,y+(1-a)*30);c.rotate(-.012);
-  const R=rng(91);c.beginPath();c.moveTo(0,0);for(let u=0;u<=w;u+=22)c.lineTo(u,(R()-.5)*8);c.lineTo(w,h);for(let u=w;u>=0;u-=22)c.lineTo(u,h+(R()-.5)*8);c.closePath();
-  c.shadowColor='rgba(0,0,0,.4)';c.shadowBlur=16;c.shadowOffsetY=6;c.fillStyle='#FBF8F1';c.fill();c.shadowColor='transparent';
-  c.fillStyle=RED();c.fillRect(0,0,10,h);
-  let yy=26;L.forEach((lines,i)=>{const b=E((t-.2-i*.4)/.4);c.globalAlpha=a*b;c.fillStyle=RED();c.fillRect(fs*.8,yy+fs*.35,fs*.42,fs*.42);
-    c.fillStyle=INK;c.font='700 '+fs+'px '+font;lines.forEach((l,j)=>c.fillText(l,fs*1.6,yy+fs*.9+j*lh));yy+=lines.length*lh+8;});
-  c.restore();}
-function draw(T){
-  const tt=Math.min(T,Math.max(0,total-.001));const sc=scenes[sceneAt(tt)];const L=layOf(sc);if(!BIG[L])return;
-  if(window.tfBandVideo&&typeof window.tfBandVideo.on==='function'&&window.tfBandVideo.on(sc))return;
-  const t=tt-sc.start,dur=Math.max(1,sc.dur||1);
-  const t0=Math.min(1.6,dur*.26),p=E((t-t0)/.8)*E((dur-t)/.45+.0001);if(p<=0)return;
-  const{MW,MH}=dims();const sh=Math.round(1080*MW/1920),top=Math.round((MH-sh)*(MH>1500?.42:.45));
-  const font=(typeof FONT!=='undefined'&&FONT)||'sans-serif';
-  const c=mctx;c.save();c.setTransform(Q,0,0,Q,0,0);c.shadowBlur=0;c.globalAlpha=1;c.textAlign='left';c.textBaseline='alphabetic';c.direction='ltr';try{c.letterSpacing='0px';}catch(e){}
-  c.save();c.beginPath();c.rect(0,top,MW,sh);c.clip();
-  /* paper in the band */
-  c.fillStyle=PAPER();c.fillRect(0,top,MW,sh);
-  c.fillStyle='rgba(22,22,26,.05)';for(let i=0;i<MW;i+=46)c.fillRect(i,top,1,sh);
-  const lerp=(a,b)=>a+(b-a)*p;
-  let px,py,pw,ph,pr,tx,tw;
-  if(L==='torn'){
-    /* full photo stays; it turns black and white, a red block slides in, red paper strips tear across */
-    c.save();c.globalAlpha=p;try{c.filter='grayscale(1) contrast(1.35) brightness(1.05)';}catch(e){}photo(c,0,top,MW,sh,0);try{c.filter='none';}catch(e){}c.restore();
-    const right=sc._side!=='R';const bw=Math.round(MW*.36)*p;c.save();c.globalCompositeOperation='multiply';c.fillStyle=RED();c.fillRect(right?MW-bw:0,top,bw,sh);c.restore();
-    const sd=(sc.seed||3)*31;const g=E((t-t0-.25)/.7);
-    if(g>0){[[-.10,.30,60],[.07,.62,46]].forEach((q,i)=>{const len=MW*1.3,x0=-MW*.1,y0=top+sh*q[1];
-      c.fillStyle='#FBF8F1';strip(c,x0,y0,len,q[2]+14,q[0],sd+i*7,g);c.fill();
-      c.fillStyle=RED();strip(c,x0,y0,len,q[2],q[0],sd+i*7+3,g);c.fill();});}
-    if(sc.hl){c.font='800 30px '+font;const s=String(sc.hl),w=c.measureText(s).width+40;c.globalAlpha=p;c.fillStyle=INK;c.fillRect(24,top+26,w,52);c.fillStyle='#FFCC00';c.fillRect(24,top+26,8,52);c.fillStyle='#fff';c.textBaseline='middle';c.fillText(s,44,top+53);c.textBaseline='alphabetic';c.globalAlpha=1;}
-    tornNote(c,sc.keys.slice(0,3),right?28:MW*.30,top+sh*.44,MW*.66,t-t0-.6,font);
-    c.restore();if(total){c.fillStyle=RED();c.fillRect(0,top,MW*(T/total),7);}c.fillStyle=INK;c.fillRect(0,top+sh-2,MW,4);c.restore();return;}
-  if(L==='paper'){
-    /* newspaper cutting: tilted photo clipping with a white border, the main points as a column */
-    const right=sc._side==='R';const W=Math.round(MW*.5),H=Math.round(sh*.74);const ang=(right?.03:-.03)*p;
-    const fx=right?MW-W-34:34,fy=top+(sh-H)/2;
-    const sx=lerp(0,fx),sy=lerp(top,fy),sw=lerp(MW,W),shh=lerp(sh,H),bd=14*p;
-    c.save();c.translate(sx+sw/2,sy+shh/2);c.rotate(ang);
-    c.shadowColor='rgba(0,0,0,.32)';c.shadowBlur=22*p;c.shadowOffsetY=8*p;c.fillStyle='#FBF8F1';c.fillRect(-sw/2-bd,-shh/2-bd,sw+bd*2,shh+bd*2+34*p);c.shadowColor='transparent';
-    c.save();try{c.filter='sepia(.25) contrast(1.1)';}catch(e){}photo(c,-sw/2,-shh/2,sw,shh,0);try{c.filter='none';}catch(e){}c.restore();
-    if(p>.5&&sc.hl){c.globalAlpha=E((p-.5)/.5);c.font='600 22px '+font;c.fillStyle='#55504A';c.fillText('ছবি: '+sc.hl,-sw/2,shh/2+bd+26);c.globalAlpha=1;}
-    c.globalAlpha=p;c.fillStyle='rgba(229,57,27,.85)';c.fillRect(-46,-shh/2-bd-14,92,26);c.restore();
-    /* the column */
-    const cx=right?40:W+80,cw=MW-W-124;const a=E((t-t0-.5)/.5);if(a>0){c.globalAlpha=a;c.fillStyle=INK;
-      let yy=top+40;c.fillRect(cx,yy,cw,5);c.fillRect(cx,yy+9,cw,2);yy+=24;
-      c.font='800 24px '+font;c.fillStyle=RED();c.fillText((sc.hl||'মূল বিষয়').toString(),cx,yy+22);yy+=40;
-      const ks=sc.keys.slice(0,3);let fs=38;let LL;for(;fs>=26;fs-=2){c.font='700 '+fs+'px '+font;LL=ks.map(k=>wrap(c,k,cw));if(LL.reduce((s,l)=>s+l.length*fs*1.28,0)+(ks.length-1)*26<=top+sh-40-yy)break;}
-      LL.forEach((lines,i)=>{const b=E((t-t0-.7-i*.45)/.45);c.globalAlpha=a*b;c.fillStyle=INK;c.font='700 '+fs+'px '+font;
-        lines.forEach((l,j)=>c.fillText(l,cx,yy+fs*.95+j*fs*1.28));yy+=lines.length*fs*1.28+10;
-        if(i<LL.length-1){c.fillStyle='rgba(22,22,26,.35)';c.fillRect(cx,yy,cw*b,2);}yy+=16;});
-      c.globalAlpha=1;}
-    c.restore();if(total){c.fillStyle=RED();c.fillRect(0,top,MW*(T/total),7);}c.fillStyle=INK;c.fillRect(0,top+sh-2,MW,4);c.restore();return;}
-  if(L==='split'){const W=Math.round(MW*.52);const right=sc._side==='R';
-    px=lerp(0,right?MW-W:0);py=top;pw=lerp(MW,W);ph=sh;pr=0;
-    tx=right?40:W+40;tw=MW-W-76;
-    photo(c,px,py,pw,ph,pr);
-    c.fillStyle=RED();c.fillRect(right?px-8:px+pw,top,8*p,sh);}
-  else{const D=Math.round(sh*.82),left=sc._side!=='R';const cx=left?48+D/2:MW-48-D/2,cy=top+sh/2;
-    px=lerp(0,cx-D/2);py=lerp(top,cy-D/2);pw=lerp(MW,D);ph=lerp(sh,D);pr=lerp(0,D/2);
-    tx=left?cx+D/2+44:44;tw=MW-D-48-44-44;
-    /* soft shadow + rings */
-    c.save();c.globalAlpha=p;c.shadowColor='rgba(0,0,0,.28)';c.shadowBlur=30;c.shadowOffsetY=10;c.fillStyle=PAPER();rr(c,px,py,pw,ph,pr);c.fill();c.restore();
-    photo(c,px,py,pw,ph,pr);
-    c.save();c.globalAlpha=p;c.strokeStyle=RED();c.lineWidth=10;rr(c,px,py,pw,ph,pr);c.stroke();
-    c.strokeStyle='rgba(22,22,26,.35)';c.lineWidth=3;c.setLineDash([14,12]);c.lineDashOffset=-t*30;c.beginPath();c.arc(cx,cy,D/2+22,0,Math.PI*2);c.stroke();c.setLineDash([]);
-    if(sc.hl){c.font='800 26px '+font;const s=String(sc.hl);const w=c.measureText(s).width+36;c.fillStyle=RED();rr(c,cx-w/2,cy+D/2-26,w,44,22);c.fill();c.fillStyle='#fff';c.textAlign='center';c.textBaseline='middle';c.fillText(s,cx,cy+D/2-3);c.textAlign='left';c.textBaseline='alphabetic';}
-    c.restore();}
-  /* the main points */
-  if(p>.55)points(c,sc.keys.slice(0,3),tx,top+34,tw,sh-68,(t-t0-.55),font);
-  c.restore();
-  /* the time bar on top of the band and the line under it, as before */
-  if(total){c.fillStyle=RED();c.fillRect(0,top,MW*(T/total),7);}
-  c.fillStyle=INK;c.fillRect(0,top+sh-2,MW,4);
-  c.restore();}
-let depth=0;
-function hook(){if(typeof renderAt!=='function'||window.__tfLookOn)return;window.__tfLookOn=1;const _r=renderAt;
-  const w=function(T){const r=_r.apply(this,arguments);if(depth)return r;depth++;
-    try{if(!(typeof inThumb==='function'&&inThumb(T)))draw(T);}catch(e){console.warn('look',e);}finally{depth--;}return r;};
-  for(const k in _r)if(!(k in w))w[k]=_r[k];renderAt=w;}
-hook();
 })();
 </script>
 <script id="tfGrabLast">/* the phone encoder takes each frame LAST, after the reading text and the main points are drawn */

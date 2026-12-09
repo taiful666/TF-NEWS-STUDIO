@@ -265,6 +265,8 @@ public class MainActivity extends Activity {
             try { web.onResume(); web.resumeTimers(); } catch (Throwable e) { }
         }
         Updater.resumePending(this);
+        /* the app often stays open in the background; check for a new version when it comes back too */
+        if (web != null) web.postDelayed(() -> Updater.checkOnResume(MainActivity.this), 3000);
     }
 
     @Override

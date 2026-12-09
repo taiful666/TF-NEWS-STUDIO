@@ -63,13 +63,31 @@ public class Updater {
         }
     }
 
-    /** Network call, run off the main thread. Returns null when there is no newer version. */
+    /** Network call, run off the main thread. Returns null when there is no newer version.
+     *  First the GitHub API; when it fails (it allows only 60 calls an hour per network address,
+     *  and mobile networks share one address among many phones) the plain release page is asked
+     *  instead, which has no such limit. */
     static Info fetchNewer(Context c) throws Exception {
+        Info inf;
+        try {
+            inf = fromApi();
+        } catch (Exception e) {
+            inf = fromPage();
+        }
+        if (inf == null || inf.code <= currentCode(c)) return null;
+        return inf;
+    }
+
+    static Info fromApi() throws Exception {
         HttpURLConnection h = (HttpURLConnection) new URL(API).openConnection();
         h.setConnectTimeout(15000);
         h.setReadTimeout(20000);
         h.setRequestProperty("Accept", "application/vnd.github+json");
         h.setRequestProperty("User-Agent", "TF-News-Studio-App");
+        if (h.getResponseCode() != 200) {
+            h.disconnect();
+            throw new Exception("api " + h.getResponseCode());
+        }
         InputStream in = h.getInputStream();
         ByteArrayOutputStream bo = new ByteArrayOutputStream();
         byte[] buf = new byte[8192];
@@ -80,9 +98,8 @@ public class Updater {
         JSONObject j = new JSONObject(bo.toString("UTF-8"));
         String tag = j.optString("tag_name", "");
         Matcher m = Pattern.compile("(\\d+)$").matcher(tag);
-        if (!m.find()) return null;
+        if (!m.find()) throw new Exception("no tag");
         int code = Integer.parseInt(m.group(1));
-        if (code <= currentCode(c)) return null;
         JSONArray as = j.optJSONArray("assets");
         String url = null;
         if (as != null) {
@@ -94,13 +111,47 @@ public class Updater {
                 }
             }
         }
-        if (url == null) return null;
+        if (url == null) url = PAGE_DL + tag + "/TF-News-Studio.apk";
         Info inf = new Info();
         inf.code = code;
         inf.name = "1.0." + code;
         inf.url = url;
         inf.notes = j.optString("body", "");
         return inf;
+    }
+
+    static final String PAGE = "https://github.com/taiful666/TF-NEWS-STUDIO/releases/latest";
+    static final String PAGE_DL = "https://github.com/taiful666/TF-NEWS-STUDIO/releases/download/";
+
+    /** The release page answers with a redirect to /releases/tag/android-v1.0.NN — the number is read from there. */
+    static Info fromPage() throws Exception {
+        HttpURLConnection h = (HttpURLConnection) new URL(PAGE).openConnection();
+        h.setInstanceFollowRedirects(false);
+        h.setConnectTimeout(15000);
+        h.setReadTimeout(20000);
+        h.setRequestProperty("User-Agent", "TF-News-Studio-App");
+        h.getResponseCode();
+        String loc = h.getHeaderField("Location");
+        h.disconnect();
+        if (loc == null) return null;
+        Matcher m = Pattern.compile("/tag/([^/?#]*?(\\d+))$").matcher(loc);
+        if (!m.find()) return null;
+        Info inf = new Info();
+        inf.code = Integer.parseInt(m.group(2));
+        inf.name = "1.0." + inf.code;
+        inf.url = PAGE_DL + m.group(1) + "/TF-News-Studio.apk";
+        inf.notes = "";
+        return inf;
+    }
+
+    /** A check each time the app comes back to the screen, at most once every 30 minutes. */
+    static long lastCheck = 0;
+
+    static void checkOnResume(Activity a) {
+        long now = System.currentTimeMillis();
+        if (now - lastCheck < 30L * 60 * 1000) return;
+        lastCheck = now;
+        checkInApp(a, false, false);
     }
 
     static void channel(Context c) {
@@ -137,6 +188,7 @@ public class Updater {
 
     /** Called from the app: check, and ask the user. manual=true also says "already latest". */
     static void checkInApp(final Activity a, final boolean manual, final boolean autoStart) {
+        lastCheck = System.currentTimeMillis();
         new Thread(() -> {
             Info inf = null;
             String err = null;
