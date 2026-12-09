@@ -4736,7 +4736,7 @@ const WR=settings.wr=settings.wr||{};if(WR.heads==null)WR.heads=true;
 const HEAD_T='এই মুহূর্তের প্রধান শিরোনাম',HEAD_END='এতক্ষণ শুনছিলেন শিরোনাম, এবার বিস্তারিত।';
 const cleanT=s=>String(s||'').replace(/[*#]/g,'').replace(/\s+/g,' ').trim();
 /* ---------- 1) headline block ---------- */
-function ensureHeads(script){if(WR.heads===false)return script;const s=String(script||'');
+function ensureHeads(script){if(WR.heads===false||settings.noVoice)return script;   /* no-voice video: no headline list */const s=String(script||'');
   const lines=s.split('\n');const heads=lines.filter(l=>/^\s*#/.test(l)).map(cleanT).filter(Boolean);
   if(heads.length<2)return s;if(/^\s*(এই মুহূর্তের\s+)?(প্রধান\s+)?(খবরের\s+)?শিরোনাম/.test(heads[0]))return s;
   const block='# '+HEAD_T+'\n'+heads.map(h=>h.replace(/[।.!?]\s*$/,'')+'।').join('\n\n')+'\n\n'+HEAD_END+'\n\n';
@@ -4744,7 +4744,7 @@ function ensureHeads(script){if(WR.heads===false)return script;const s=String(sc
 window.tfEnsureHeads=ensureHeads;
 {const _as=applyScriptObj;applyScriptObj=function(j){try{if(j&&j.script)j.script=ensureHeads(j.script);}catch(e){}return _as.apply(this,arguments);};}
 {const _bp=buildScriptPrompt;buildScriptPrompt=function(raw){let p=_bp(raw);
-  if(WR.heads!==false&&/নিচের\s+[০-৯\d]+টি খবর/.test(String(raw||'')))p=p.replace('RULES:',`RULES:
+  if(WR.heads!==false&&!settings.noVoice&&/নিচের\s+[০-৯\d]+টি খবর/.test(String(raw||'')))p=p.replace('RULES:',`RULES:
 - THIS IS A NEWS BULLETIN WITH SEVERAL STORIES. Start the script with the section "# ${HEAD_T}": one short, punchy headline sentence per story (one scene each, in exactly the same order as the stories). Then one scene: "${HEAD_END}" Then the detailed sections, one "# ..." section per story, same order.`);
   return p;};}
 // news photos: each headline gets the photo of its own news; the "details" line uses the first news
@@ -8262,7 +8262,13 @@ Add to the SAME JSON object a key "screen": one entry per "# " section of the sc
 - Every headline, tag, point and summary must be a complete, meaningful phrase or sentence. Never a single random word, never a sentence cut in the middle, never "…", no abbreviations.
 - "keys": the 2-3 most important things of the story (who / what / how many / what next), each a complete short phrase of max 38 characters, e.g. "৩ ঘণ্টা আটকে ছিল গাড়ি". They are shown small, line by line, on the picture as the story's main points.
 - Use only facts from the script. Points must not repeat each other; together they tell the whole story in order.`;
-  p=p.indexOf('\nRAW TEXT:')>=0?p.replace('\nRAW TEXT:','\n'+add+'\n\nRAW TEXT:'):p+'\n\n'+add;return p;};}
+  let nv='';if(settings.noVoice)nv=`VIDEO WITHOUT VOICE (viewers only READ the screen — this overrides any rule above about a headline list):
+- Do NOT write a headline-list section ("এই মুহূর্তের প্রধান শিরোনাম" or similar), no greeting, no intro, no "এতক্ষণ শুনছিলেন / এবার বিস্তারিত" line.
+- Start DIRECTLY with the first story's "# " heading. Then the next story, then the next — one "# " section per story, one after another, in the same order as the news.
+- Never use words about listening (শুনুন, শুনছেন, শুনছিলেন); write for reading. Short, clear sentences.
+- A short like / comment / follow line at the very end is fine.`;
+  const blk=nv?nv+'\n\n'+add:add;
+  p=p.indexOf('\nRAW TEXT:')>=0?p.replace('\nRAW TEXT:','\n'+blk+'\n\nRAW TEXT:'):p+'\n\n'+blk;return p;};}
 /* 2) the answer */
 if(typeof applyScriptObj==='function'){const _a=applyScriptObj;applyScriptObj=function(j){
   try{settings.screen=(j&&Array.isArray(j.screen)&&j.screen.length)?j.screen.filter(x=>x&&typeof x==='object'):null;}catch(e){settings.screen=null;}
