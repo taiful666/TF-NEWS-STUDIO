@@ -4056,7 +4056,7 @@ const voiceCraftService=(function(){
     throw new Error('VoiceCraft ভয়েস বানিয়েছে, কিন্তু অডিও ফাইল নামানো গেল না। একটু পরে আবার চেষ্টা করুন।');}
   /* voices: your clones, your saved list, and the library (Bangla first) */
   const gBn={f:'নারী',m:'পুরুষ',n:'নিরপেক্ষ'};
-  function map(v,group){if(!v)return null;const id=v.voice_key||(v.id!=null?String(v.id):'');if(!id)return null;const langs=Array.isArray(v.languages)?v.languages:(v.language?[v.language]:[]);
+  function map(v,group){if(!v)return null;const id=v.voice_key||(v.id!=null?String(v.id):'');if(!id)return null;const lt=l=>typeof l==='string'?l:(l&&typeof l==='object'?String(l.code||l.language_code||l.locale||l.name||''):String(l||''));const langs=(Array.isArray(v.languages)?v.languages:(v.language?[v.language]:[])).map(lt).filter(Boolean);   /* languages may come as objects */
     return{id:String(id),name:String(v.name||id),lang:langs.join(', '),bn:langs.some(l=>/^bn/i.test(l)),gender:gBn[v.gender]||'',group,featured:!!v.featured,desc:String(v.description||'')};}
   async function getList(path,group){try{const r=await req('GET',path);if(r.status===401)throw new Error('BADKEY');if(r.status>=400)return[];const j=json(r)||{};
     const arr=Array.isArray(j)?j:(Array.isArray(j.data)?j.data:[]);return arr.map(v=>map(v,group)).filter(Boolean);}catch(e){if(e.message==='BADKEY'||e.message==='NOKEY'||e.message==='VC_CORS'||e.message==='NET')throw e;return[];}}
@@ -4196,7 +4196,7 @@ function vcPaintVoices(){const sel=$('#ttsVVoice'),q=($('#ttsVSearch').value||''
   sel.innerHTML='<option value="">— একটা ভয়েস বেছে নিন —</option>';
   const m=vcList.filter(v=>!q||(v.name+' '+v.id+' '+(v.lang||'')+' '+(v.gender||'')+' '+(v.desc||'')).toLowerCase().includes(q));
   const grp=(label,arr)=>{if(!arr.length)return;const g=D.createElement('optgroup');g.label=label+' ('+toBn(arr.length)+')';
-    arr.forEach(v=>{const o=D.createElement('option');o.value=v.id;o.textContent=v.name+(v.gender?' · '+v.gender:'')+(v.lang?' ('+v.lang+')':'');g.appendChild(o);});sel.appendChild(g);};
+    arr.forEach(v=>{const o=D.createElement('option');o.value=v.id;const lg=/object/i.test(v.lang||'')?'':v.lang;o.textContent=v.name+(v.gender?' · '+v.gender:'')+(lg?' ('+lg+')':'');g.appendChild(o);});sel.appendChild(g);};
   grp('আমার ভয়েস',m.filter(v=>v.group==='mine'||v.mine));grp('সেভ করা ভয়েস',m.filter(v=>v.group==='saved'));
   const lib=m.filter(v=>v.group!=='mine'&&!v.mine&&v.group!=='saved');grp('বাংলা ভয়েস',lib.filter(vcIsBn));grp('অন্যান্য ভয়েস',lib.filter(v=>!vcIsBn(v)));
   if(TTS.vVoice&&![...sel.options].some(o=>o.value===TTS.vVoice)){const o=D.createElement('option');o.value=TTS.vVoice;o.textContent='✔ '+(TTS.vVoiceName||TTS.vVoice);sel.options[0].after(o);}
@@ -4211,7 +4211,7 @@ let vcEditing=false;
 const vcTail=k=>k?(k.slice(0,6)+'…'+k.slice(-4)):'';
 function vcKeyView(){const has=voiceCraftService.hasKey();
   $('#vcKeyHave').classList.toggle('hidden',!has||vcEditing);$('#vcKeyNew').classList.toggle('hidden',has&&!vcEditing);
-  $('#vcKeyTail').textContent=has?vcTail(voiceCraftService.key.get()):'';$('#ttsVCancel').classList.toggle('hidden',!(has&&vcEditing));}
+  $('#vcKeyTail').textContent=has?'🔒 কী লুকানো আছে, কোথাও দেখানো হয় না':'';   /* not even a part of the saved key is shown */$('#ttsVCancel').classList.toggle('hidden',!(has&&vcEditing));}
 function vcSaveTyped(){const e=$('#ttsVKey');const v=e.value.trim();if(!v)return 'none';
   if(/\s/.test(v)||v.length<10){alert('কীটা ঠিক মনে হচ্ছে না। VoiceCraft-এর API Keys পাতা থেকে পুরো কী (sk_vc_…) কপি করে পেস্ট করুন।');return 'bad';}
   voiceCraftService.key.set(v);e.value='';e.type='password';$('#ttsVEye').textContent='👁 দেখান';vcEditing=false;vcKeyView();ttsUI();return 'saved';}
