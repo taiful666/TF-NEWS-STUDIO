@@ -8257,10 +8257,10 @@ const firstW=(x,n)=>cl(x).split(' ').slice(0,n).map(norm).join('');
 if(typeof buildScriptPrompt==='function'){const _b=buildScriptPrompt;buildScriptPrompt=function(){let p=_b.apply(this,arguments);
   const add=`ON-SCREEN TEXT (very important — many viewers watch WITHOUT sound and must understand the news only by reading):
 Add to the SAME JSON object a key "screen": one entry per "# " section of the script, in the same order:
-"screen":[{"section":"<the exact # heading text>","headline":"<complete, clear headline of 6-12 words that tells the news by itself>","summary":"<ONE complete sentence (max 90 characters) that sums up this story>","keys":["<key point 1, a complete short phrase, max 38 characters>","<key point 2>","<key point 3 (optional)>"],"cards":[{"start":"<the first 3 words of the narration paragraph>","tag":"<2-4 word complete phrase to show on the photo, max 22 characters, e.g. '৩ ঘণ্টা আটকে গাড়ি'>","point":"<the main fact of that paragraph as ONE complete, simple sentence, max 80 characters, ending with ।>"}]}]
+"screen":[{"section":"<the exact # heading text>","headline":"<complete, clear headline of 6-12 words that tells the news by itself>","summary":"<ONE complete sentence (max 90 characters) that sums up this story>","keys":["<key point 1, a complete short phrase, max 38 characters>","<key point 2>","<key point 3>"],"cards":[{"start":"<the first 3 words of the narration paragraph>","tag":"<2-4 word complete phrase to show on the photo, max 22 characters, e.g. '৩ ঘণ্টা আটকে গাড়ি'>","point":"<the main fact of that paragraph as ONE complete, simple sentence, max 80 characters, ending with ।>"}]}]
 - "cards": exactly one card per narration paragraph (blank-line separated) of that section, same order. Engagement lines (like / comment / subscribe / follow) get a card too: their point is that same line, shortened.
 - Every headline, tag, point and summary must be a complete, meaningful phrase or sentence. Never a single random word, never a sentence cut in the middle, never "…", no abbreviations.
-- "keys": the 2-3 most important things of the story (who / what / how many / what next), each a complete short phrase of max 38 characters, e.g. "৩ ঘণ্টা আটকে ছিল গাড়ি". They are shown small, line by line, on the picture as the story's main points.
+- "keys": exactly 3 of the most important things of the story (who / what / how many / where / what next), each a complete short phrase of max 38 characters with a fact in it (a number, a name or a place), e.g. "৩ ঘণ্টা আটকে ছিল গাড়ি". They are shown as the story's main points: in a yellow box on the photo, and large beside the photo when the photo moves to one side. They must not repeat each other or the headline word for word.
 - Use only facts from the script. Points must not repeat each other; together they tell the whole story in order.`;
   let nv='';if(settings.noVoice)nv=`VIDEO WITHOUT VOICE (viewers only READ the screen — this overrides any rule above about a headline list):
 - Do NOT write a headline-list section ("এই মুহূর্তের প্রধান শিরোনাম" or similar), no greeting, no intro, no "এতক্ষণ শুনছিলেন / এবার বিস্তারিত" line.
@@ -8320,25 +8320,28 @@ function rr2(c,x,y,w,h,r){c.beginPath();if(c.roundRect)c.roundRect(x,y,w,h,r);el
 function wrapC(c,s,maxW){const ws=s.split(' ');const out=[];let cur='';ws.forEach(w=>{const n=cur?cur+' '+w:w;if(cur&&c.measureText(n).width>maxW){out.push(cur);cur=w;}else cur=n;});if(cur)out.push(cur);return out;}
 function drawKeys(T){
   const tt=Math.min(T,Math.max(0,total-.001));const sc=scenes[sceneAt(tt)];if(!sc||!sc.keys||!sc.keyN)return;
+  if(window.tfLayBig&&window.tfLayBig(sc))return;
   const t=tt-sc.start;const A=(typeof ASPECTS!=='undefined'&&ASPECTS[settings.aspect])||[1920,1080];const MW=A[0],MH=A[1],wide=MW>MH;
   const c=mctx;c.save();c.setTransform(Q,0,0,Q,0,0);c.textAlign='left';c.shadowBlur=0;
   let x,yB,yT,maxW,fs,ts;
-  if(!wide&&MH>MW){const sh=Math.round(1080*MW/1920),top=Math.round((MH-sh)*(MH>1500?.42:.45));fs=MH>1500?34:26;ts=MH>1500?24:19;maxW=Math.round(MW*.66);x=22;yT=top+20;yB=(sc.shot&&sc.shot!=='field')?null:top+sh-22;}   // studio shot: top, clear of the reader's caption strip
-  else{fs=wide?28:24;ts=wide?20:18;maxW=wide?560:Math.round(MW*.5);x=MW-maxW-(wide?60:28);yT=wide?120:90;yB=null;}
+  if(!wide&&MH>MW){const sh=Math.round(1080*MW/1920),top=Math.round((MH-sh)*(MH>1500?.42:.45));fs=MH>1500?40:30;ts=MH>1500?25:19;maxW=Math.round(MW*.76);x=24;yT=top+20;yB=(sc.shot&&sc.shot!=='field')?null:top+sh-22;}   // studio shot: top, clear of the reader's caption strip
+  else{fs=wide?32:26;ts=wide?21:18;maxW=wide?560:Math.round(MW*.5);x=MW-maxW-(wide?60:28);yT=wide?120:90;yB=null;}
   c.font='700 '+fs+'px '+FONT;const pad=fs*.6,lh=fs*1.32;
   const ks=sc.keys.slice(0,sc.keyN);const L=ks.map(k=>wrapC(c,k,maxW-pad*2-fs*.9));
   const nLines=L.reduce((a,b)=>a+b.length,0);const head=ts*1.7;const bh=pad*2+head+nLines*lh;
   const bw=Math.min(maxW,Math.max(c.measureText('মূল বিষয়').width,...L.flat().map(l=>c.measureText(l).width+fs*.9))+pad*2);
   const y=yB!=null?Math.max(yT,yB-bh):yT;
   const a=clamp(t/.35)*clamp((sc.dur-t)/.25+.0001);if(a<=0){c.restore();return;}
-  c.globalAlpha=a;c.fillStyle='rgba(10,12,20,.80)';rr2(c,x,y,bw,bh,14);c.fill();
-  c.fillStyle=(typeof C!=='undefined'&&C.red)||'#E5391B';rr2(c,x,y,6,bh,3);c.fill();
-  c.font='800 '+ts+'px '+FONT;c.fillStyle='#FF8A73';c.textBaseline='alphabetic';c.fillText('মূল বিষয়',x+pad,y+pad+ts);
+  /* yellow news box: dark bold text on see-through yellow, a red label on top */
+  c.globalAlpha=a;c.save();c.shadowColor='rgba(0,0,0,.35)';c.shadowBlur=18;c.shadowOffsetY=6;c.fillStyle='rgba(255,204,0,.97)';rr2(c,x,y,bw,bh,12);c.fill();c.restore();
+  c.fillStyle=(typeof C!=='undefined'&&C.red)||'#E5391B';rr2(c,x,y,8,bh,4);c.fill();
+  c.font='800 '+ts+'px '+FONT;const lw=c.measureText('মূল বিষয়').width+ts*1.1;rr2(c,x+pad,y+pad-ts*.15,lw,ts*1.5,ts*.75);c.fill();
+  c.fillStyle='#FFFFFF';c.textBaseline='middle';c.fillText('মূল বিষয়',x+pad+ts*.55,y+pad+ts*.62);c.textBaseline='alphabetic';
   let yy=y+pad+head;c.font='700 '+fs+'px '+FONT;
   L.forEach((lines,ki)=>{const p=ki<ks.length-1?1:clamp((t-.45)/.45);const e=1-Math.pow(1-p,3);
     c.globalAlpha=a*(ki<ks.length-1?1:e);
-    lines.forEach((l,li)=>{const by=yy+fs*.95+(ki<ks.length-1?0:(1-e)*10);if(li===0){c.fillStyle='#FF8A73';c.beginPath();c.arc(x+pad+fs*.25,by-fs*.33,fs*.17,0,Math.PI*2);c.fill();}
-      c.fillStyle='#FFFFFF';c.fillText(l,x+pad+fs*.9,by);yy+=lh;});});
+    lines.forEach((l,li)=>{const by=yy+fs*.95+(ki<ks.length-1?0:(1-e)*10);if(li===0){c.fillStyle='#B3200E';c.beginPath();c.arc(x+pad+fs*.25,by-fs*.33,fs*.17,0,Math.PI*2);c.fill();}
+      c.fillStyle='#121212';c.fillText(l,x+pad+fs*.9,by);yy+=lh;});});
   c.globalAlpha=1;c.restore();}
 let kd=0;
 function wrapK(){if(typeof renderAt!=='function'||window.__tfKeysOn)return;window.__tfKeysOn=1;const _r=renderAt;
@@ -8495,6 +8498,164 @@ D.addEventListener('click',e=>{if(!settings.noVoice)return;const t=e.target.clos
 // a voice added later turns the mode off
 setInterval(()=>{try{if(settings.noVoice&&typeof hasAudio!=='undefined'&&hasAudio)setNV(false);}catch(e){}},1500);
 })();
+</script>
+<script id="tfLook">/* ===================================================================
+   Professional photo designs for the story's main points (keys) in the tall 9:16 video.
+   Each fact scene of a story gets one design, in turn:
+     box    : yellow "মূল বিষয়" box on the photo (drawn by tfScreen)
+     split  : the photo is shown whole first, then slides to one side; the main points
+              appear large on the paper in the free half
+     circle : the photo turns into a round frame on one side, the main points beside it
+     torn   : poster look - the photo turns black and white with a red block and torn red
+              paper strips across it; the main points on a torn white paper note
+     paper  : newspaper cutting - the photo pinned as a tilted clipping, the main points
+              set like a newspaper column beside it
+   The side changes from story to story. Only with settings.vLayout = 'mix'; otherwise the yellow box alone.
+   This module must load BEFORE tfGrabLast, so the encoder gets these frames too.
+   =================================================================== */
+(function(){
+if(typeof LIVE!=='undefined'&&LIVE)return;
+if(window.__tfLook)return;window.__tfLook=1;
+const clamp=(v,a,b)=>Math.max(a==null?0:a,Math.min(b==null?1:b,v));
+const E=x=>{x=clamp(x);return 1-Math.pow(1-x,3);};
+const RED=()=>(typeof C!=='undefined'&&C.red)||'#E5391B';
+const PAPER=()=>(typeof C!=='undefined'&&C.paper)||'#ECE5D5';
+const INK='#16161A';
+const bn=n=>String(n).replace(/[0-9]/g,d=>'০১২৩৪৫৬৭৮৯'[d]);
+function dims(){const A=(typeof ASPECTS!=='undefined'&&ASPECTS[settings.aspect])||[1920,1080];return{MW:A[0],MH:A[1]};}
+/* which design a scene gets */
+const CYCLE=['box','split','torn','circle','paper'];
+function layOf(sc){
+  if(!sc||!sc.keys||!sc.keys.length||sc.isChapter||sc.special||sc.headBlock)return'';
+  if(settings.vLayout!=='mix')return'box';   /* new designs wait for approval: settings.vLayout='mix' turns them on */
+  const{MW,MH}=dims();if(!(MH>MW))return'box';
+  if(sc.shot&&sc.shot!=='field')return'box';
+  if(typeof sceneCv==='undefined'||!sceneCv)return'box';
+  let k=0;for(const x of scenes){if(x===sc)break;if(x.chapterNo===sc.chapterNo&&x.keys&&!x.isChapter&&!x.special&&!x.headBlock)k++;}
+  const L=CYCLE[(k+((sc.chapterNo||1)-1)*2)%CYCLE.length];
+  const flip=((sc.chapterNo||1)%2===0);
+  sc._lay=L;sc._side=(L==='split'||L==='paper')?(flip?'L':'R'):(flip?'R':'L');   /* split: side of the photo; circle: side of the circle */
+  return L;}
+window.tfLayOf=layOf;
+/* the box design is drawn by tfScreen; it asks here whether to stand aside */
+const BIG={split:1,circle:1,torn:1,paper:1};
+window.tfLayBig=function(sc){return !!BIG[layOf(sc)];};
+function rr(c,x,y,w,h,r){c.beginPath();if(c.roundRect)c.roundRect(x,y,w,h,Math.max(0,Math.min(r,w/2,h/2)));else c.rect(x,y,w,h);}
+function wrap(c,s,maxW){const ws=String(s).split(/\s+/).filter(Boolean);const out=[];let cur='';ws.forEach(w=>{const n=cur?cur+' '+w:w;if(cur&&c.measureText(n).width>maxW){out.push(cur);cur=w;}else cur=n;});if(cur)out.push(cur);return out;}
+/* draw part of the scene picture (cover-cropped) into a rectangle with a corner radius */
+function photo(c,x,y,w,h,r){const S=sceneCv,sw=S.width,sh=S.height;let cw=sw,ch=sw*h/w;if(ch>sh){ch=sh;cw=sh*w/h;}
+  const cx=(sw-cw)/2,cy=(sh-ch)/2;c.save();rr(c,x,y,w,h,r);c.clip();c.drawImage(S,cx,cy,cw,ch,x,y,w,h);c.restore();}
+/* the main points, large, on the paper */
+function points(c,keys,x,y,w,h,t,font){
+  const n=keys.length;let fs=44,L=null,lh=0;const hs=26,head=hs+30,gap=18;
+  for(;fs>=26;fs-=2){c.font='700 '+fs+'px '+font;lh=fs*1.3;L=keys.map(k=>wrap(c,k,w-fs*1.5));const need=head+L.reduce((a,l)=>a+l.length*lh,0)+gap*(n-1);if(need<=h)break;}
+  const total=head+L.reduce((a,l)=>a+l.length*lh,0)+gap*(n-1);let yy=y+Math.max(0,(h-total)/2);
+  /* heading */
+  const ha=E(t/.4);c.globalAlpha=ha;c.font='800 '+hs+'px '+font;const hw=c.measureText('মূল বিষয়').width+hs*1.2;
+  c.textAlign='left';c.fillStyle=RED();rr(c,x,yy,hw,hs*1.5,hs*.75);c.fill();c.fillStyle='#fff';c.textBaseline='middle';c.fillText('মূল বিষয়',x+hs*.6,yy+hs*.78);
+  c.fillStyle='rgba(22,22,26,.18)';c.fillRect(x+hw+12,yy+hs*.75-1,Math.max(0,(w-hw-12)*ha),2);
+  yy+=head;c.textBaseline='alphabetic';
+  L.forEach((lines,i)=>{const a=E((t-.25-i*.45)/.45);if(a<=0){yy+=lines.length*lh+gap;return;}
+    c.globalAlpha=a;const dx=(1-a)*24,r=fs*.48;
+    c.fillStyle=RED();c.beginPath();c.arc(x+r+dx,yy+lh*.5,r,0,Math.PI*2);c.fill();
+    c.fillStyle='#fff';c.font='800 '+Math.round(fs*.62)+'px '+font;c.textAlign='center';c.textBaseline='middle';c.fillText(bn(i+1),x+r+dx,yy+lh*.53);
+    c.textAlign='left';c.textBaseline='alphabetic';c.font='700 '+fs+'px '+font;c.fillStyle=INK;
+    lines.forEach((l,j)=>c.fillText(l,x+fs*1.5+dx,yy+fs*.98+j*lh));
+    yy+=lines.length*lh+gap;});
+  c.globalAlpha=1;}
+function rng(seed){let x=(seed|0)||7;return()=>{x=(x*1103515245+12345)&0x7fffffff;return x/0x7fffffff;};}
+/* a torn strip across the band: jagged top and bottom edges */
+function strip(c,x0,y0,len,th,ang,seed,grow){const R=rng(seed);const n=Math.max(8,Math.round(len/26));const top=[],bot=[];
+  for(let i=0;i<=n;i++){const u=i/n*len*grow;top.push([u,-th/2+(R()-.5)*th*.32]);bot.push([u,th/2+(R()-.5)*th*.32]);}
+  c.save();c.translate(x0,y0);c.rotate(ang);c.beginPath();top.forEach((p,i)=>i?c.lineTo(p[0],p[1]):c.moveTo(p[0],p[1]));
+  for(let i=bot.length-1;i>=0;i--)c.lineTo(bot[i][0],bot[i][1]);c.closePath();c.restore();}
+function tornNote(c,keys,x,y,w,t,font){const fs=34,lh=fs*1.3;c.font='700 '+fs+'px '+font;const L=keys.map(k=>wrap(c,k,w-fs*2));
+  const n=L.reduce((a,l)=>a+l.length,0);const h=26+n*lh+(keys.length-1)*8+30;const a=E(t/.45);if(a<=0)return;
+  c.save();c.globalAlpha=a;c.translate(x,y+(1-a)*30);c.rotate(-.012);
+  const R=rng(91);c.beginPath();c.moveTo(0,0);for(let u=0;u<=w;u+=22)c.lineTo(u,(R()-.5)*8);c.lineTo(w,h);for(let u=w;u>=0;u-=22)c.lineTo(u,h+(R()-.5)*8);c.closePath();
+  c.shadowColor='rgba(0,0,0,.4)';c.shadowBlur=16;c.shadowOffsetY=6;c.fillStyle='#FBF8F1';c.fill();c.shadowColor='transparent';
+  c.fillStyle=RED();c.fillRect(0,0,10,h);
+  let yy=26;L.forEach((lines,i)=>{const b=E((t-.2-i*.4)/.4);c.globalAlpha=a*b;c.fillStyle=RED();c.fillRect(fs*.8,yy+fs*.35,fs*.42,fs*.42);
+    c.fillStyle=INK;c.font='700 '+fs+'px '+font;lines.forEach((l,j)=>c.fillText(l,fs*1.6,yy+fs*.9+j*lh));yy+=lines.length*lh+8;});
+  c.restore();}
+function draw(T){
+  const tt=Math.min(T,Math.max(0,total-.001));const sc=scenes[sceneAt(tt)];const L=layOf(sc);if(!BIG[L])return;
+  if(window.tfBandVideo&&typeof window.tfBandVideo.on==='function'&&window.tfBandVideo.on(sc))return;
+  const t=tt-sc.start,dur=Math.max(1,sc.dur||1);
+  const t0=Math.min(1.6,dur*.26),p=E((t-t0)/.8)*E((dur-t)/.45+.0001);if(p<=0)return;
+  const{MW,MH}=dims();const sh=Math.round(1080*MW/1920),top=Math.round((MH-sh)*(MH>1500?.42:.45));
+  const font=(typeof FONT!=='undefined'&&FONT)||'sans-serif';
+  const c=mctx;c.save();c.setTransform(Q,0,0,Q,0,0);c.shadowBlur=0;c.globalAlpha=1;c.textAlign='left';c.textBaseline='alphabetic';c.direction='ltr';try{c.letterSpacing='0px';}catch(e){}
+  c.save();c.beginPath();c.rect(0,top,MW,sh);c.clip();
+  /* paper in the band */
+  c.fillStyle=PAPER();c.fillRect(0,top,MW,sh);
+  c.fillStyle='rgba(22,22,26,.05)';for(let i=0;i<MW;i+=46)c.fillRect(i,top,1,sh);
+  const lerp=(a,b)=>a+(b-a)*p;
+  let px,py,pw,ph,pr,tx,tw;
+  if(L==='torn'){
+    /* full photo stays; it turns black and white, a red block slides in, red paper strips tear across */
+    c.save();c.globalAlpha=p;try{c.filter='grayscale(1) contrast(1.35) brightness(1.05)';}catch(e){}photo(c,0,top,MW,sh,0);try{c.filter='none';}catch(e){}c.restore();
+    const right=sc._side!=='R';const bw=Math.round(MW*.36)*p;c.save();c.globalCompositeOperation='multiply';c.fillStyle=RED();c.fillRect(right?MW-bw:0,top,bw,sh);c.restore();
+    const sd=(sc.seed||3)*31;const g=E((t-t0-.25)/.7);
+    if(g>0){[[-.10,.30,60],[.07,.62,46]].forEach((q,i)=>{const len=MW*1.3,x0=-MW*.1,y0=top+sh*q[1];
+      c.fillStyle='#FBF8F1';strip(c,x0,y0,len,q[2]+14,q[0],sd+i*7,g);c.fill();
+      c.fillStyle=RED();strip(c,x0,y0,len,q[2],q[0],sd+i*7+3,g);c.fill();});}
+    if(sc.hl){c.font='800 30px '+font;const s=String(sc.hl),w=c.measureText(s).width+40;c.globalAlpha=p;c.fillStyle=INK;c.fillRect(24,top+26,w,52);c.fillStyle='#FFCC00';c.fillRect(24,top+26,8,52);c.fillStyle='#fff';c.textBaseline='middle';c.fillText(s,44,top+53);c.textBaseline='alphabetic';c.globalAlpha=1;}
+    tornNote(c,sc.keys.slice(0,3),right?28:MW*.30,top+sh*.44,MW*.66,t-t0-.6,font);
+    c.restore();if(total){c.fillStyle=RED();c.fillRect(0,top,MW*(T/total),7);}c.fillStyle=INK;c.fillRect(0,top+sh-2,MW,4);c.restore();return;}
+  if(L==='paper'){
+    /* newspaper cutting: tilted photo clipping with a white border, the main points as a column */
+    const right=sc._side==='R';const W=Math.round(MW*.5),H=Math.round(sh*.74);const ang=(right?.03:-.03)*p;
+    const fx=right?MW-W-34:34,fy=top+(sh-H)/2;
+    const sx=lerp(0,fx),sy=lerp(top,fy),sw=lerp(MW,W),shh=lerp(sh,H),bd=14*p;
+    c.save();c.translate(sx+sw/2,sy+shh/2);c.rotate(ang);
+    c.shadowColor='rgba(0,0,0,.32)';c.shadowBlur=22*p;c.shadowOffsetY=8*p;c.fillStyle='#FBF8F1';c.fillRect(-sw/2-bd,-shh/2-bd,sw+bd*2,shh+bd*2+34*p);c.shadowColor='transparent';
+    c.save();try{c.filter='sepia(.25) contrast(1.1)';}catch(e){}photo(c,-sw/2,-shh/2,sw,shh,0);try{c.filter='none';}catch(e){}c.restore();
+    if(p>.5&&sc.hl){c.globalAlpha=E((p-.5)/.5);c.font='600 22px '+font;c.fillStyle='#55504A';c.fillText('ছবি: '+sc.hl,-sw/2,shh/2+bd+26);c.globalAlpha=1;}
+    c.globalAlpha=p;c.fillStyle='rgba(229,57,27,.85)';c.fillRect(-46,-shh/2-bd-14,92,26);c.restore();
+    /* the column */
+    const cx=right?40:W+80,cw=MW-W-124;const a=E((t-t0-.5)/.5);if(a>0){c.globalAlpha=a;c.fillStyle=INK;
+      let yy=top+40;c.fillRect(cx,yy,cw,5);c.fillRect(cx,yy+9,cw,2);yy+=24;
+      c.font='800 24px '+font;c.fillStyle=RED();c.fillText((sc.hl||'মূল বিষয়').toString(),cx,yy+22);yy+=40;
+      const ks=sc.keys.slice(0,3);let fs=38;let LL;for(;fs>=26;fs-=2){c.font='700 '+fs+'px '+font;LL=ks.map(k=>wrap(c,k,cw));if(LL.reduce((s,l)=>s+l.length*fs*1.28,0)+(ks.length-1)*26<=top+sh-40-yy)break;}
+      LL.forEach((lines,i)=>{const b=E((t-t0-.7-i*.45)/.45);c.globalAlpha=a*b;c.fillStyle=INK;c.font='700 '+fs+'px '+font;
+        lines.forEach((l,j)=>c.fillText(l,cx,yy+fs*.95+j*fs*1.28));yy+=lines.length*fs*1.28+10;
+        if(i<LL.length-1){c.fillStyle='rgba(22,22,26,.35)';c.fillRect(cx,yy,cw*b,2);}yy+=16;});
+      c.globalAlpha=1;}
+    c.restore();if(total){c.fillStyle=RED();c.fillRect(0,top,MW*(T/total),7);}c.fillStyle=INK;c.fillRect(0,top+sh-2,MW,4);c.restore();return;}
+  if(L==='split'){const W=Math.round(MW*.52);const right=sc._side==='R';
+    px=lerp(0,right?MW-W:0);py=top;pw=lerp(MW,W);ph=sh;pr=0;
+    tx=right?40:W+40;tw=MW-W-76;
+    photo(c,px,py,pw,ph,pr);
+    c.fillStyle=RED();c.fillRect(right?px-8:px+pw,top,8*p,sh);}
+  else{const D=Math.round(sh*.82),left=sc._side!=='R';const cx=left?48+D/2:MW-48-D/2,cy=top+sh/2;
+    px=lerp(0,cx-D/2);py=lerp(top,cy-D/2);pw=lerp(MW,D);ph=lerp(sh,D);pr=lerp(0,D/2);
+    tx=left?cx+D/2+44:44;tw=MW-D-48-44-44;
+    /* soft shadow + rings */
+    c.save();c.globalAlpha=p;c.shadowColor='rgba(0,0,0,.28)';c.shadowBlur=30;c.shadowOffsetY=10;c.fillStyle=PAPER();rr(c,px,py,pw,ph,pr);c.fill();c.restore();
+    photo(c,px,py,pw,ph,pr);
+    c.save();c.globalAlpha=p;c.strokeStyle=RED();c.lineWidth=10;rr(c,px,py,pw,ph,pr);c.stroke();
+    c.strokeStyle='rgba(22,22,26,.35)';c.lineWidth=3;c.setLineDash([14,12]);c.lineDashOffset=-t*30;c.beginPath();c.arc(cx,cy,D/2+22,0,Math.PI*2);c.stroke();c.setLineDash([]);
+    if(sc.hl){c.font='800 26px '+font;const s=String(sc.hl);const w=c.measureText(s).width+36;c.fillStyle=RED();rr(c,cx-w/2,cy+D/2-26,w,44,22);c.fill();c.fillStyle='#fff';c.textAlign='center';c.textBaseline='middle';c.fillText(s,cx,cy+D/2-3);c.textAlign='left';c.textBaseline='alphabetic';}
+    c.restore();}
+  /* the main points */
+  if(p>.55)points(c,sc.keys.slice(0,3),tx,top+34,tw,sh-68,(t-t0-.55),font);
+  c.restore();
+  /* the time bar on top of the band and the line under it, as before */
+  if(total){c.fillStyle=RED();c.fillRect(0,top,MW*(T/total),7);}
+  c.fillStyle=INK;c.fillRect(0,top+sh-2,MW,4);
+  c.restore();}
+let depth=0;
+function hook(){if(typeof renderAt!=='function'||window.__tfLookOn)return;window.__tfLookOn=1;const _r=renderAt;
+  const w=function(T){const r=_r.apply(this,arguments);if(depth)return r;depth++;
+    try{if(!(typeof inThumb==='function'&&inThumb(T)))draw(T);}catch(e){console.warn('look',e);}finally{depth--;}return r;};
+  for(const k in _r)if(!(k in w))w[k]=_r[k];renderAt=w;}
+hook();
+})();
+</script>
+<script id="tfPreviewLast">/* the export preview shows the finished frame (bottom text and main points included); loads last */
+(function(){if(typeof renderAt!=='function'||window.__tfPrevLast)return;window.__tfPrevLast=1;const _r=renderAt;
+renderAt=function(){const r=_r.apply(this,arguments);try{if(typeof mirrorTo==='function'){const ov=document.getElementById('exOv');if(typeof exporting!=='undefined'&&exporting&&ov&&!ov.classList.contains('hidden'))mirrorTo(document.getElementById('exLive'),640);const ep=document.getElementById('exPrev');if(ep&&document.querySelector('#s-export.on'))mirrorTo(ep,720);}}catch(e){}return r;};})();
 </script>
 
 </body>
